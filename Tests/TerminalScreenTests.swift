@@ -32,7 +32,7 @@ final class TerminalScreenTests: XCTestCase {
         host.fontSize = 13
         host.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
         layOut(host)
-        let cell = TerminalHostView.cell(TerminalHostView.font(13))
+        let cell = host.cell(at: 13)
         XCTAssertEqual(offered, GridSize(cols: Int(390 / cell.width), rows: Int(600 / cell.height)))
         host.grid = offered
         layOut(host)
@@ -68,6 +68,12 @@ final class TerminalScreenTests: XCTestCase {
         XCTAssertEqual(tab.agentStatus, "blocked")
         XCTAssertEqual(layout.needsYou.map(\.id), ["p2"])
         XCTAssertEqual(tab.terminalPanes[1].folder, "api")
+        // A PC that leaves optional fields out still lists its shells.
+        let minimal = #"{"spaces":[{"id":"s","name":"P"}],"tabs":[{"id":"t","space":"s","name":"T","panes":[{"id":"p","kind":"terminal","title":"T","shell":"running"}]}]}"#
+        let sparse = try JSONDecoder().decode(DeskLayout.self, from: Data(minimal.utf8))
+        XCTAssertEqual(sparse.tabs.first?.preferredPane?.id, "p")
+        XCTAssertEqual(sparse.tabs.first?.parked, false)
+        XCTAssertTrue(sparse.agents.isEmpty)
     }
 }
 

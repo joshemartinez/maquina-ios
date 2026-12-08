@@ -55,6 +55,8 @@ final class TerminalHostView: UIView {
     var onAvailableGrid: ((GridSize) -> Void)?
     var onFontSize: ((CGFloat) -> Void)?
     private var pinchStart: CGFloat = 12
+    /// Measured cells by text size (they only depend on the font and the screen).
+    private var cells: [CGFloat: CGSize] = [:]
 
     init() {
         terminal = MirrorTerminalView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), font: Self.font(12))
@@ -75,11 +77,16 @@ final class TerminalHostView: UIView {
 
     static func font(_ size: CGFloat) -> UIFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
-    /// The cell the terminal uses for a font (the same measure SwiftTerm takes).
-    static func cell(_ font: UIFont) -> CGSize {
-        let width = ("W" as NSString).size(withAttributes: [.font: font]).width
-        let height = ceil(CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font))
-        return CGSize(width: width, height: height)
+    /// The cell the terminal draws at a text size, measured by the terminal itself (it snaps cells to the
+    /// screen's pixels, so it is asked rather than computed). Leaves the terminal at that size.
+    func cell(at size: CGFloat) -> CGSize {
+        if let known = cells[size] { return known }
+        if abs(terminal.font.pointSize - size) > 0.01 { terminal.font = Self.font(size) }
+        let grid = terminal.getTerminal()
+        let optimal = terminal.getOptimalFrameSize()
+        let measured = CGSize(width: optimal.width / CGFloat(max(1, grid.cols)), height: optimal.height / CGFloat(max(1, grid.rows)))
+        cells[size] = measured
+        return measured
     }
 
     override func layoutSubviews() {
@@ -88,7 +95,7 @@ final class TerminalHostView: UIView {
         guard laidOut || grid != nil else { return }
         // Before the screen has a size, output is still replayed at the PC's grid so nothing wraps wrongly.
         let available = laidOut ? bounds.size : CGSize(width: 100_000, height: 100_000)
-        let preferred = Self.cell(Self.font(fontSize))
+        let preferred = cell(at: fontSize)
         let fits = GridSize(cols: max(20, Int(available.width / preferred.width)), rows: max(5, Int(available.height / preferred.height)))
         if laidOut { onAvailableGrid?(fits) }
         let target = grid ?? fits
@@ -97,10 +104,10 @@ final class TerminalHostView: UIView {
         let scale = min(1, available.width / (CGFloat(target.cols) * cell.width), available.height / (CGFloat(target.rows) * cell.height))
         if scale < 1 {
             size = max(3, (fontSize * scale * 4).rounded(.down) / 4)
-            cell = Self.cell(Self.font(size))
+            cell = self.cell(at: size)
             while size > 3, CGFloat(target.cols) * cell.width > available.width || CGFloat(target.rows) * cell.height > available.height {
                 size -= 0.25
-                cell = Self.cell(Self.font(size))
+                cell = self.cell(at: size)
             }
         }
         if abs(terminal.font.pointSize - size) > 0.01 { terminal.font = Self.font(size) }

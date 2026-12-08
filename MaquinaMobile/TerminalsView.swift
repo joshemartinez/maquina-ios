@@ -21,6 +21,17 @@ struct DeskLayout: Decodable, Sendable, Equatable {
     }
 }
 
+extension DeskLayout {
+    private enum CodingKeys: String, CodingKey { case spaces, tabs, agents }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(spaces: try values.decodeIfPresent([DeskSpace].self, forKey: .spaces) ?? [],
+                  tabs: try values.decodeIfPresent([DeskTab].self, forKey: .tabs) ?? [],
+                  agents: try values.decodeIfPresent([AgentChoice].self, forKey: .agents) ?? [])
+    }
+}
+
 struct PaneRef: Identifiable, Hashable {
     let tab: DeskTab
     let pane: DeskPane
@@ -43,6 +54,21 @@ struct DeskTab: Decodable, Identifiable, Hashable, Sendable {
     let active: Bool
     let activePane: String?
     let panes: [DeskPane]
+
+    private enum CodingKeys: String, CodingKey { case id, space, name, icon, parked, active, activePane, panes }
+
+    /// Fields a PC may leave out (older versions, or tabs still being set up) get their neutral value.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        space = try values.decode(String.self, forKey: .space)
+        name = try values.decodeIfPresent(String.self, forKey: .name) ?? "Terminal"
+        icon = try values.decodeIfPresent(String.self, forKey: .icon)
+        parked = try values.decodeIfPresent(Bool.self, forKey: .parked) ?? false
+        active = try values.decodeIfPresent(Bool.self, forKey: .active) ?? false
+        activePane = try values.decodeIfPresent(String.self, forKey: .activePane)
+        panes = try values.decodeIfPresent([DeskPane].self, forKey: .panes) ?? []
+    }
 
     var terminalPanes: [DeskPane] { panes.filter(\.isTerminal) }
 

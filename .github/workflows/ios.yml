@@ -39,6 +39,8 @@ jobs:
           command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate
       - name: Test on iPhone Simulator
+        env:
+          TEST_RUNNER_MAQUINA_RELAY_PROBE: ${{ secrets.MAQUINA_RELAY_PROBE }}
         run: |
           xcodebuild -project MaquinaMobile.xcodeproj -scheme MaquinaMobile \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \

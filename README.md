@@ -6,9 +6,9 @@ La aplicación muestra los chats e hilos de tus bots de Maquina. Puedes enviar m
 
 1. En Maquina de escritorio, abre **Ajustes → Conexiones → App móvil** y pulsa **Generar código QR**.
 2. En el iPhone, abre Maquina y pulsa **Escanear código QR**. También puedes copiar el enlace del ordenador y pegarlo en la app. Cada invitación caduca en cinco minutos y se usa una sola vez.
-3. Permite el acceso a la red local cuando iOS lo solicite. El ordenador debe mantener Maquina abierta. Usa la misma red Wi-Fi o conecta ambos dispositivos a una VPN privada y escribe la IPv4 del ordenador en esa VPN antes de generar el QR. Maquina escucha en el puerto TCP `47617` de la dirección elegida. Si el cortafuegos bloquea la conexión, permite ese puerto para Maquina en la red privada.
+3. Mantén Maquina abierta en la PC y conectada a internet. El iPhone puede estar en datos móviles u otra red Wi-Fi. Al generar el QR, Maquina comprueba que está en línea con el servicio de enlace de Iroh.
 
-Puedes desvincular un iPhone desde el ordenador o desactivar todo el acceso móvil. Si cambia la dirección del ordenador, vuelve a generar el código con la nueva dirección y empareja de nuevo. La conexión autentica al ordenador con la huella TLS del QR y guarda la clave del dispositivo en el llavero de iOS.
+La conexión por los relés públicos de Iroh está cifrada de extremo a extremo. El QR contiene la identidad criptográfica de la PC y el iPhone guarda su propia clave en el llavero. El emparejamiento sigue funcionando si cambia la dirección IP. Puedes desvincular un iPhone o desactivar todo el acceso en Ajustes. Si ya usabas la versión de red local, actualiza las dos apps y genera un QR nuevo.
 
 ## Descargas e instalación
 
@@ -34,4 +34,4 @@ En [Actions → Maquina iOS](../../actions), pulsa **Run workflow** desde `main`
 
 ## Instalar desde Xcode
 
-En un Mac con Xcode y XcodeGen, ejecuta `xcodegen generate` en esta carpeta y abre `MaquinaMobile.xcodeproj`. Para instalar en un iPhone, elige tu equipo en **Signing & Capabilities**, selecciona el iPhone como destino y ejecuta **Run**. Si el identificador `dev.maquina.mobile` no está disponible para tu cuenta, usa uno propio. El destino mínimo es iOS 17.
+En un Mac con Xcode y XcodeGen, ejecuta `xcodegen generate` en esta carpeta y abre `MaquinaMobile.xcodeproj`. Para instalar en un iPhone, elige tu equipo en **Signing & Capabilities**, selecciona el iPhone como destino y ejecuta **Run**. Si el identificador `dev.maquina.mobile` no está disponible para tu cuenta, usa uno propio. El destino mínimo es iOS 17.5.

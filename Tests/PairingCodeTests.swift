@@ -1,35 +1,95 @@
+import IrohLib
 import XCTest
 @testable import MaquinaMobile
 
 final class PairingCodeTests: XCTestCase {
-    private let key = String(repeating: "A", count: 43)
+    private let peer = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+    private let code = String(repeating: "A", count: 43)
 
-    private func link(host: String, port: Int = 47617) -> String {
-        "maquina-mobile://pair?v=1&host=\(host)&port=\(port)&pin=\(key)&code=\(key)"
+    private func link(relay: String = "https://use1-1.relay.n0.iroh.link./") -> String {
+        var url = URLComponents(string: "maquina-mobile://pair")!
+        url.queryItems = [URLQueryItem(name: "v", value: "2"), URLQueryItem(name: "peer", value: peer),
+                          URLQueryItem(name: "relay", value: relay), URLQueryItem(name: "code", value: code)]
+        return url.string!
     }
 
-    func testAcceptsPrivateAndVPNAddresses() throws {
-        for host in ["192.168.1.3", "172.24.2.1", "10.0.0.8", "100.95.2.1"] {
-            let code = try PairingCode(link(host: host))
-            XCTAssertEqual(code.endpoint.pin.count, 32)
-            XCTAssertEqual(try code.endpoint.url(path: "/v1/pair").absoluteString, "https://\(host):47617/v1/pair")
+    func testParsesWorldwidePairingCodeAndUsesRelayOnlyAddress() throws {
+        let invite = try PairingCode(link())
+        XCTAssertEqual(invite.computer.id, peer)
+        XCTAssertEqual(invite.code, code)
+        let address = try invite.computer.address(usingRelayHint: true)
+        XCTAssertEqual(address.relayUrl(), invite.computer.relay)
+        XCTAssertTrue(address.directAddresses().isEmpty)
+        XCTAssertNil(try invite.computer.address(usingRelayHint: false).relayUrl())
+    }
+
+    func testRejectsUnexpectedRelaysAndAmbiguousInvites() {
+        for relay in ["http://use1-1.relay.n0.iroh.link/", "https://127.0.0.1/", "https://evil.example/",
+                      "https://use1-1.relay.n0.iroh.link@evil.example/", "https://use1-1.relay.n0.iroh.link:2000/"] {
+            XCTAssertThrowsError(try PairingCode(link(relay: relay)))
+        }
+        XCTAssertThrowsError(try PairingCode(link() + "&code=" + code))
+        XCTAssertThrowsError(try PairingCode(link() + "#fragment"))
+    }
+
+    func testRecognizesOldCodesAndTellsUserToUpdate() {
+        let old = "maquina-mobile://pair?v=1&host=192.168.1.5&port=47617&pin=\(code)&code=\(code)"
+        XCTAssertTrue(PairingCode.recognizes(old))
+        XCTAssertThrowsError(try PairingCode(old)) { error in
+            guard case ConnectionError.legacyCode = error else { return XCTFail("Expected legacy code error") }
         }
     }
 
-    func testRejectsUnexpectedEndpointsAndAmbiguousInvites() throws {
-        for host in ["127.0.0.1", "8.8.8.8", "maquina.local", "100.2.3.4", "192.168.01.3"] {
-            XCTAssertThrowsError(try PairingCode(link(host: host)))
+    func testChatThroughPublicRelayFromAnotherNetwork() async throws {
+        guard let ticket = ProcessInfo.processInfo.environment["MAQUINA_RELAY_PROBE"], !ticket.isEmpty else {
+            throw XCTSkip("Requires the isolated desktop relay test fixture")
         }
-        XCTAssertThrowsError(try PairingCode(link(host: "10.1.1.1", port: 80)))
-        XCTAssertThrowsError(try PairingCode(link(host: "10.1.1.1") + "&pin=" + key))
-        XCTAssertThrowsError(try PairingCode(link(host: "10.1.1.1") + "#fragment"))
+        let invite = try PairingCode(ticket)
+        let pending = MobileClient(Credential(computer: invite.computer, token: invite.code, identity: SecretKey.generate().toBytes()))
+        let reply: PairReply = try await pending.request("pair", body: PairRequest(name: "Relay smoke test"))
+        let client = pending.paired(with: reply.token)
+        let list: ProbeBots = try await client.request("bots")
+        let bot = try XCTUnwrap(list.bots.first)
+        XCTAssertEqual(bot.name, "Bot de prueba remota")
+        let _: Acknowledgement = try await client.request("send", body: ProbeMessage(agent: bot.id))
+        let lane = ProbeLane(agent: bot.id)
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(10))
+        var approved = false
+        while clock.now < deadline {
+            let chat: ProbeChat = try await client.request("chat", body: lane)
+            if let question = chat.requests.first, !approved {
+                let _: Acknowledgement = try await client.request("answer", body: ProbeAnswer(id: question.id))
+                approved = true
+            }
+            if chat.messages.contains(where: { $0.text == "Permiso aceptado: true" }) { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let chat: ProbeChat = try await client.request("chat", body: lane)
+        XCTAssertTrue(chat.messages.contains(where: { $0.text == "Permiso aceptado: true" }))
+        let _: Acknowledgement = try await client.request("unpair", body: EmptyRequest())
+        do {
+            let _: ProbeBots = try await client.request("bots")
+            XCTFail("A revoked device still has access")
+        } catch ConnectionError.unauthorized {}
     }
+}
 
-    func testAppAllowsPinnedTrustOnlyOnSupportedNetworks() throws {
-        let ats = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any])
-        let networks = try XCTUnwrap(ats["NSExceptionDomains"] as? [String: [String: Bool]])
-        XCTAssertEqual(Set(networks.keys), Set(["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]))
-        XCTAssertTrue(networks.values.allSatisfy { $0["NSExceptionAllowsInsecureHTTPLoads"] == true })
-        XCTAssertNil(ats["NSAllowsArbitraryLoads"])
-    }
+private struct ProbeBots: Decodable, Sendable {
+    struct Bot: Decodable, Sendable { let id: String; let name: String }
+    let bots: [Bot]
+}
+private struct ProbeMessage: Encodable, Sendable {
+    let agent: String
+    let thread = ""
+    let text = "Hola desde el simulador en otra red"
+    let requestId = UUID()
+}
+private struct ProbeLane: Encodable, Sendable { let agent: String; let thread = "" }
+private struct ProbeAnswer: Encodable, Sendable { let id: String; let allow = true }
+private struct ProbeChat: Decodable, Sendable {
+    struct Question: Decodable, Sendable { let id: String }
+    struct Message: Decodable, Sendable { let text: String }
+    let requests: [Question]
+    let messages: [Message]
 }

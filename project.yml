@@ -1,7 +1,11 @@
 name: MaquinaMobile
 options:
   deploymentTarget:
-    iOS: '17.0'
+    iOS: '17.5'
+packages:
+  IrohLib:
+    url: https://github.com/n0-computer/iroh-ffi.git
+    exactVersion: 1.2.0
 settings:
   base:
     SWIFT_VERSION: '6.0'
@@ -12,26 +16,19 @@ targets:
     sources:
       - path: MaquinaMobile
         excludes: [Info.plist]
+    dependencies:
+      - package: IrohLib
     info:
       path: MaquinaMobile/Info.plist
       properties:
         CFBundleDisplayName: Maquina
         NSCameraUsageDescription: Escanea el código QR que muestra Maquina en tu ordenador.
-        NSLocalNetworkUsageDescription: Conecta el iPhone con Maquina para usar los chats de tus bots.
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
-          # iOS 17+ needs network-specific permission for manual trust of Maquina's pinned certificate.
-          NSExceptionDomains:
-            '10.0.0.0/8': { NSExceptionAllowsInsecureHTTPLoads: true }
-            '172.16.0.0/12': { NSExceptionAllowsInsecureHTTPLoads: true }
-            '192.168.0.0/16': { NSExceptionAllowsInsecureHTTPLoads: true }
-            '100.64.0.0/10': { NSExceptionAllowsInsecureHTTPLoads: true }
         UILaunchScreen: {}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.maquina.mobile
-        MARKETING_VERSION: '0.1.0'
-        CURRENT_PROJECT_VERSION: '1'
+        MARKETING_VERSION: '0.1.1'
+        CURRENT_PROJECT_VERSION: '2'
         TARGETED_DEVICE_FAMILY: '1'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   MaquinaMobileTests:

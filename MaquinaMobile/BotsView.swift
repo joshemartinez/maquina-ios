@@ -52,7 +52,7 @@ struct BotsView: View {
                         ProgressView("Cargando bots…")
                     }
                 } header: {
-                    Label(client.credential.endpoint.host, systemImage: "desktopcomputer")
+                    Label("Maquina · \(client.credential.computer.id.prefix(8))", systemImage: "desktopcomputer")
                         .textCase(nil)
                         .fontDesign(.monospaced)
                 }

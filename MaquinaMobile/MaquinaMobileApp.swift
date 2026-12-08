@@ -1,4 +1,5 @@
 import AVFoundation
+import IrohLib
 import SwiftUI
 import VisionKit
 
@@ -24,15 +25,23 @@ struct MaquinaMobileApp: App {
 @MainActor
 final class ConnectionModel: ObservableObject {
     @Published private(set) var client = Credential.read().map(MobileClient.init)
+    private var pending: (code: String, client: MobileClient)?
 
     func pair(link: String, name: String) async throws {
         let invite = try PairingCode(link)
-        let initial = MobileClient(Credential(endpoint: invite.endpoint, token: invite.code))
+        let initial: MobileClient
+        if let pending, pending.code == link {
+            initial = pending.client
+        } else {
+            initial = MobileClient(Credential(computer: invite.computer, token: invite.code, identity: SecretKey.generate().toBytes()))
+            pending = (link, initial)
+        }
         let response: PairReply = try await initial.request("pair", body: PairRequest(name: name))
-        guard PairingCode.secretData(response.token) != nil else { throw ConnectionError.invalidReply }
-        let credential = Credential(endpoint: invite.endpoint, token: response.token)
-        try credential.save()
-        client = MobileClient(credential)
+        guard PairingCode.isToken(response.token) else { throw ConnectionError.invalidReply }
+        let paired = initial.paired(with: response.token)
+        try paired.credential.save()
+        client = paired
+        pending = nil
     }
 
     func disconnect() async throws {
@@ -44,8 +53,8 @@ final class ConnectionModel: ObservableObject {
     }
 }
 
-private struct PairRequest: Encodable, Sendable { let name: String }
-private struct PairReply: Decodable, Sendable { let token: String }
+struct PairRequest: Encodable, Sendable { let name: String }
+struct PairReply: Decodable, Sendable { let token: String }
 struct Acknowledgement: Decodable, Sendable { let ok: Bool }
 struct EmptyRequest: Encodable, Sendable {}
 
@@ -204,7 +213,7 @@ private struct QRScanner: UIViewControllerRepresentable {
 
         func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
             for item in addedItems {
-                if case .barcode(let barcode) = item, let code = barcode.payloadStringValue, (try? PairingCode(code)) != nil {
+                if case .barcode(let barcode) = item, let code = barcode.payloadStringValue, PairingCode.recognizes(code) {
                     scanner.stopScanning()
                     onCode(code)
                     return
@@ -219,11 +228,5 @@ private struct QRScanner: UIViewControllerRepresentable {
 }
 
 func readableError(_ error: Error) -> String {
-    guard let network = error as? URLError else { return error.localizedDescription }
-    switch network.code {
-    case .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .secureConnectionFailed:
-        return "No se pudo verificar la identidad del ordenador. Genera otro QR en Maquina."
-    default:
-        return "No se pudo contactar con Maquina. Revisa que esté abierta y conectada a la misma red o VPN."
-    }
+    error.localizedDescription
 }

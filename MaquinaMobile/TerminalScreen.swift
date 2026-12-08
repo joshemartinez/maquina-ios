@@ -84,11 +84,13 @@ final class TerminalHostView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let available = bounds.size
-        guard available.width > 40, available.height > 40 else { return }
+        let laidOut = bounds.width > 40 && bounds.height > 40
+        guard laidOut || grid != nil else { return }
+        // Before the screen has a size, output is still replayed at the PC's grid so nothing wraps wrongly.
+        let available = laidOut ? bounds.size : CGSize(width: 100_000, height: 100_000)
         let preferred = Self.cell(Self.font(fontSize))
         let fits = GridSize(cols: max(20, Int(available.width / preferred.width)), rows: max(5, Int(available.height / preferred.height)))
-        onAvailableGrid?(fits)
+        if laidOut { onAvailableGrid?(fits) }
         let target = grid ?? fits
         var size = fontSize
         var cell = preferred
@@ -169,7 +171,7 @@ final class KeyBar: UIInputView {
             button.accessibilityIdentifier = text
             stack.addArrangedSubview(button)
         }
-        stack.addArrangedSubview(key(nil, #selector(paste), symbol: "doc.on.clipboard"))
+        stack.addArrangedSubview(key(nil, #selector(pasteClipboard), symbol: "doc.on.clipboard"))
         stack.addArrangedSubview(key(nil, #selector(dismissKeyboard), symbol: "keyboard.chevron.compact.down"))
         NotificationCenter.default.addObserver(self, selector: #selector(modifiersChanged), name: .terminalViewControlModifierReset, object: terminal)
         NotificationCenter.default.addObserver(self, selector: #selector(modifiersChanged), name: .terminalViewMetaModifierReset, object: terminal)
@@ -269,7 +271,7 @@ final class KeyBar: UIInputView {
         button.configuration = configuration
     }
 
-    @objc private func paste() { terminal?.paste(nil) }
+    @objc private func pasteClipboard() { terminal?.paste(nil) }
     @objc private func dismissKeyboard() { _ = terminal?.resignFirstResponder() }
 }
 

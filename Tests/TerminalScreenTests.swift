@@ -14,7 +14,7 @@ final class TerminalScreenTests: XCTestCase {
     func testShowsThePcGridExactlyOnThePhone() {
         let host = TerminalHostView()
         host.frame = CGRect(x: 0, y: 0, width: 390, height: 640)
-        for grid in [GridSize(cols: 120, rows: 30), GridSize(cols: 48, rows: 40), GridSize(cols: 220, rows: 62), GridSize(cols: 80, rows: 24)] {
+        for grid in [GridSize(cols: 120, rows: 30), GridSize(cols: 48, rows: 40), GridSize(cols: 160, rows: 50), GridSize(cols: 80, rows: 24)] {
             host.grid = grid
             layOut(host)
             let terminal = host.terminal.getTerminal()

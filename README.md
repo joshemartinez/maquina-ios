@@ -1,6 +1,6 @@
 # Maquina para iPhone
 
-La aplicación muestra los chats e hilos de tus bots de Maquina. Puedes enviar mensajes, detener un encargo y responder preguntas y permisos desde el iPhone. Los pagos y las credenciales de la bóveda se revisan en el ordenador.
+La aplicación lleva al iPhone la terminal y los bots de Maquina. En **Terminal** ves los espacios y pestañas de la PC con el estado de cada agente (te necesita, trabajando, terminó). Puedes abrir cualquier shell en vivo, escribir con el teclado y su barra de teclas (Esc, Tab, Ctrl, Alt, flechas, ⌃C) o con el campo de mensaje, que admite autocorrección y dictado. También tienes respuestas rápidas para agentes, puedes abrir terminales y agentes nuevos (también en un worktree propio), y cerrar, renombrar o aparcar pestañas. Mientras miras una shell, toma el tamaño del iPhone y recupera el suyo al salir; en Ajustes se puede ver con el tamaño de la PC. En **Bots** puedes chatear, detener un encargo y responder preguntas y permisos. Los pagos y las credenciales de la bóveda se revisan en el ordenador.
 
 ## Emparejar
 

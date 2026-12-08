@@ -1,0 +1,418 @@
+import SwiftUI
+
+// MARK: - What the PC publishes about its terminal view
+
+struct DeskLayout: Decodable, Sendable, Equatable {
+    let spaces: [DeskSpace]
+    let tabs: [DeskTab]
+    let agents: [AgentChoice]
+
+    static let empty = DeskLayout(spaces: [], tabs: [], agents: [])
+
+    func tab(_ id: String) -> DeskTab? { tabs.first { $0.id == id } }
+
+    /// Shells whose agent is waiting for the user.
+    var needsYou: [PaneRef] { panes(withAgent: "blocked") }
+
+    var finished: [PaneRef] { panes(withAgent: "done") }
+
+    private func panes(withAgent status: String) -> [PaneRef] {
+        tabs.flatMap { tab in tab.terminalPanes.filter { $0.agent?.status == status }.map { PaneRef(tab: tab, pane: $0) } }
+    }
+}
+
+struct PaneRef: Identifiable, Hashable {
+    let tab: DeskTab
+    let pane: DeskPane
+    var id: String { pane.id }
+}
+
+struct DeskSpace: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let root: String?
+    let active: Bool?
+}
+
+struct DeskTab: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let space: String
+    let name: String
+    let icon: String?
+    let parked: Bool
+    let active: Bool
+    let activePane: String?
+    let panes: [DeskPane]
+
+    var terminalPanes: [DeskPane] { panes.filter(\.isTerminal) }
+
+    /// The most pressing agent state among the tab's shells.
+    var agentStatus: String? {
+        let order = ["blocked", "done", "working", "idle"]
+        return terminalPanes.compactMap { $0.agent?.status }.min { (order.firstIndex(of: $0) ?? 9) < (order.firstIndex(of: $1) ?? 9) }
+    }
+
+    var preferredPane: DeskPane? {
+        terminalPanes.first { $0.id == activePane } ?? terminalPanes.first
+    }
+}
+
+struct DeskPane: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let kind: String
+    let title: String
+    let cwd: String?
+    let admin: Bool?
+    let agent: PaneAgent?
+    /// running, exited or starting (terminal panes only)
+    let shell: String?
+
+    var isTerminal: Bool { kind == "terminal" }
+
+    var folder: String {
+        guard let cwd, !cwd.isEmpty else { return "" }
+        return cwd.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? cwd
+    }
+}
+
+struct PaneAgent: Decodable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let status: String
+    let since: Double?
+}
+
+struct AgentChoice: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let label: String
+}
+
+struct TerminalRoute: Hashable {
+    let tab: String
+    let pane: String
+}
+
+enum AgentState {
+    static func label(_ status: String?) -> String? {
+        switch status {
+        case "blocked": "Te necesita"
+        case "done": "Terminó"
+        case "working": "Trabajando"
+        case "idle": "En espera"
+        default: nil
+        }
+    }
+
+    static func color(_ status: String?) -> Color {
+        switch status {
+        case "blocked": .orange
+        case "done": .cyan
+        case "working": .mint
+        default: .secondary
+        }
+    }
+
+    static func symbol(_ status: String?) -> String {
+        switch status {
+        case "blocked": "bell.badge.fill"
+        case "done": "checkmark.circle.fill"
+        case "working": "circle.dotted.circle"
+        default: "circle"
+        }
+    }
+}
+
+// MARK: - Requests
+
+struct TerminalCommand: Encodable, Sendable {
+    let op: String
+    var space: String?
+    var agent: String?
+    var worktree: Bool?
+    var tab: String?
+    var pane: String?
+    var name: String?
+}
+
+private struct NewPane: Decodable, Sendable { let pane: String }
+
+/// The terminal view of the PC, refreshed while it is on screen.
+@MainActor
+final class DeskModel: ObservableObject {
+    let client: MobileClient
+    @Published private(set) var layout: DeskLayout?
+    @Published var problem: String?
+    @Published private(set) var outdated = false
+    @Published var busy = false
+
+    init(client: MobileClient) { self.client = client }
+
+    func refresh() async {
+        do {
+            let next: DeskLayout = try await client.request("terminals")
+            guard !Task.isCancelled else { return }
+            if next != layout { layout = next }
+            problem = nil
+            outdated = false
+        } catch {
+            guard !Task.isCancelled else { return }
+            if let failure = error as? ConnectionError, failure.isOutdatedComputer {
+                outdated = true
+            } else {
+                problem = readableError(error)
+            }
+        }
+    }
+
+    /// Asks the PC for a tab action; for a new tab, returns the id of its shell.
+    @discardableResult
+    func run(_ command: TerminalCommand) async -> String? {
+        busy = true
+        defer { busy = false }
+        do {
+            if command.op == "new" {
+                let created: NewPane = try await client.request("terminal_command", body: command)
+                await refresh()
+                return created.pane
+            }
+            let _: Acknowledgement = try await client.request("terminal_command", body: command)
+            await refresh()
+        } catch {
+            problem = readableError(error)
+        }
+        return nil
+    }
+}
+
+// MARK: - The list of spaces and tabs
+
+struct TerminalsView: View {
+    @StateObject private var desk: DeskModel
+    @Environment(\.scenePhase) private var phase
+    @State private var path: [TerminalRoute] = []
+    @State private var renaming: DeskTab?
+    @State private var newName = ""
+    @State private var closing: DeskTab?
+    /// A shell the phone asked for, opened as soon as the PC lists it.
+    @State private var awaiting: String?
+    let attention: (Int) -> Void
+
+    init(client: MobileClient, attention: @escaping (Int) -> Void) {
+        _desk = StateObject(wrappedValue: DeskModel(client: client))
+        self.attention = attention
+    }
+
+    private var polling: Bool { phase == .active }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            List {
+                content
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Terminal")
+            .navigationDestination(for: TerminalRoute.self) { route in
+                TerminalScreen(desk: desk, route: route)
+            }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { newMenu } }
+            .refreshable { await desk.refresh() }
+            .task(id: polling) {
+                guard polling else { return }
+                while !Task.isCancelled {
+                    await desk.refresh()
+                    try? await Task.sleep(for: .seconds(path.isEmpty ? 2 : 4))
+                }
+            }
+            .onChange(of: desk.layout) { _, layout in
+                attention(layout?.needsYou.count ?? 0)
+                openAwaitedPane(in: layout)
+            }
+            .alert("Renombrar pestaña", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Nombre", text: $newName)
+                Button("Guardar") {
+                    if let tab = renaming {
+                        Task { await desk.run(TerminalCommand(op: "rename", tab: tab.id, name: newName)) }
+                    }
+                }
+                Button("Cancelar", role: .cancel) {}
+            }
+            .confirmationDialog("¿Cerrar \(closing?.name ?? "la pestaña")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), titleVisibility: .visible) {
+                Button("Cerrar pestaña", role: .destructive) {
+                    if let tab = closing { Task { await desk.run(TerminalCommand(op: "close", tab: tab.id)) } }
+                }
+            } message: {
+                Text("Se cierran sus shells en la PC y lo que esté corriendo en ellas.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if desk.outdated {
+            ContentUnavailableView("Actualiza Maquina en la PC", systemImage: "arrow.down.circle",
+                                   description: Text("Esta versión de Maquina en el ordenador todavía no comparte la terminal con el iPhone."))
+        } else if let layout = desk.layout {
+            if let problem = desk.problem {
+                Label(problem, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)
+            }
+            if layout.spaces.isEmpty {
+                ContentUnavailableView("Sin espacios de terminal", systemImage: "terminal",
+                                       description: Text("Crea un espacio de terminal en Maquina para usarlo desde el iPhone."))
+            }
+            let urgent = layout.needsYou
+            if !urgent.isEmpty {
+                Section("Te necesitan") {
+                    ForEach(urgent) { item in
+                        NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) { agentRow(item.tab, item.pane) }
+                    }
+                }
+            }
+            let finished = layout.finished
+            if !finished.isEmpty {
+                Section("Terminaron") {
+                    ForEach(finished) { item in
+                        NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) { agentRow(item.tab, item.pane) }
+                    }
+                }
+            }
+            ForEach(layout.spaces) { space in
+                let tabs = layout.tabs.filter { $0.space == space.id }.sorted { !$0.parked && $1.parked }
+                Section {
+                    if tabs.isEmpty {
+                        Button("Abrir una terminal", systemImage: "plus") { Task { await open(space: space.id, agent: nil) } }
+                    }
+                    ForEach(tabs) { tab in tabRow(tab) }
+                } header: {
+                    Label(space.name, systemImage: space.active == true ? "folder.fill" : "folder").textCase(nil)
+                }
+            }
+        } else if let problem = desk.problem {
+            Label(problem, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)
+        } else {
+            ProgressView("Cargando terminales…")
+        }
+    }
+
+    @ViewBuilder
+    private func tabRow(_ tab: DeskTab) -> some View {
+        let row = HStack(spacing: 13) {
+            Image(systemName: tab.terminalPanes.contains { $0.agent != nil } ? "sparkles" : "terminal")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(tab.parked ? Color.secondary : Color.accentColor)
+                .frame(width: 40, height: 40)
+                .background((tab.parked ? Color.secondary : Color.accentColor).opacity(0.13), in: RoundedRectangle(cornerRadius: 11))
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(tab.name).font(.headline).lineLimit(1)
+                    if tab.parked { Text("Aparcada").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
+                }
+                Text(subtitle(tab)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if let label = AgentState.label(tab.agentStatus) {
+                    Label(label, systemImage: AgentState.symbol(tab.agentStatus))
+                        .font(.caption.weight(.medium)).foregroundStyle(AgentState.color(tab.agentStatus))
+                }
+            }
+        }
+        .padding(.vertical, 3)
+        Group {
+            if let pane = tab.preferredPane {
+                NavigationLink(value: TerminalRoute(tab: tab.id, pane: pane.id)) { row }
+            } else {
+                row
+            }
+        }
+        .swipeActions(edge: .trailing) {
+            Button("Cerrar", systemImage: "xmark", role: .destructive) { closing = tab }
+            Button("Renombrar", systemImage: "pencil") { newName = tab.name; renaming = tab }.tint(.indigo)
+        }
+        .swipeActions(edge: .leading) {
+            if tab.parked {
+                Button("Recuperar", systemImage: "tray.and.arrow.up") { Task { await desk.run(TerminalCommand(op: "unpark", tab: tab.id)) } }.tint(.teal)
+            } else {
+                Button("Aparcar", systemImage: "tray.and.arrow.down") { Task { await desk.run(TerminalCommand(op: "park", tab: tab.id)) } }.tint(.gray)
+            }
+        }
+        .contextMenu {
+            Button("Renombrar", systemImage: "pencil") { newName = tab.name; renaming = tab }
+            if tab.parked {
+                Button("Recuperar", systemImage: "tray.and.arrow.up") { Task { await desk.run(TerminalCommand(op: "unpark", tab: tab.id)) } }
+            } else {
+                Button("Aparcar", systemImage: "tray.and.arrow.down") { Task { await desk.run(TerminalCommand(op: "park", tab: tab.id)) } }
+            }
+            Button("Cerrar pestaña", systemImage: "xmark", role: .destructive) { closing = tab }
+        }
+    }
+
+    private func agentRow(_ tab: DeskTab, _ pane: DeskPane) -> some View {
+        HStack(spacing: 13) {
+            Image(systemName: AgentState.symbol(pane.agent?.status))
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(AgentState.color(pane.agent?.status))
+                .frame(width: 40, height: 40)
+                .background(AgentState.color(pane.agent?.status).opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(pane.agent?.name ?? pane.title).font(.headline)
+                Text("\(tab.name)\(pane.folder.isEmpty ? "" : " · \(pane.folder)")").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+
+    private func subtitle(_ tab: DeskTab) -> String {
+        let shells = tab.terminalPanes
+        var parts: [String] = []
+        if let agent = shells.compactMap(\.agent).first { parts.append(agent.name) }
+        if let folder = shells.first?.folder, !folder.isEmpty { parts.append(folder) }
+        if shells.count > 1 { parts.append("\(shells.count) paneles") }
+        if shells.contains(where: { $0.shell == "exited" }) { parts.append("shell cerrada") }
+        return parts.isEmpty ? "Terminal" : parts.joined(separator: " · ")
+    }
+
+    private var newMenu: some View {
+        Menu {
+            let spaces = desk.layout?.spaces ?? []
+            Section("Terminal") {
+                if spaces.count > 1 {
+                    ForEach(spaces) { space in
+                        Button(space.name, systemImage: "terminal") { Task { await open(space: space.id, agent: nil) } }
+                    }
+                } else {
+                    Button("Nueva terminal", systemImage: "terminal") { Task { await open(space: spaces.first?.id, agent: nil) } }
+                }
+            }
+            if let agents = desk.layout?.agents, !agents.isEmpty {
+                Section("Agente") {
+                    ForEach(agents) { agent in
+                        Menu(agent.label) {
+                            ForEach(spaces) { space in
+                                Button("En \(space.name)", systemImage: "sparkles") { Task { await open(space: space.id, agent: agent.id) } }
+                            }
+                            ForEach(spaces) { space in
+                                Button("Worktree nuevo en \(space.name)", systemImage: "arrow.triangle.branch") {
+                                    Task { await open(space: space.id, agent: agent.id, worktree: true) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "plus").accessibilityLabel("Abrir terminal o agente")
+        }
+        .disabled(desk.busy || desk.layout?.spaces.isEmpty != false)
+    }
+
+    private func open(space: String?, agent: String?, worktree: Bool = false) async {
+        if let pane = await desk.run(TerminalCommand(op: "new", space: space, agent: agent, worktree: worktree ? true : nil)) {
+            awaiting = pane
+            openAwaitedPane(in: desk.layout)
+        }
+    }
+
+    private func openAwaitedPane(in layout: DeskLayout?) {
+        guard let awaiting, let layout,
+              let tab = layout.tabs.first(where: { $0.panes.contains { $0.id == awaiting } }) else { return }
+        self.awaiting = nil
+        path.append(TerminalRoute(tab: tab.id, pane: awaiting))
+    }
+}

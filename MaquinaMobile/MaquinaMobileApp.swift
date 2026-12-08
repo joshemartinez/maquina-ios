@@ -11,7 +11,8 @@ struct MaquinaMobileApp: App {
         WindowGroup {
             Group {
                 if let client = connection.client {
-                    BotsView(client: client, disconnect: connection.disconnect)
+                    HomeView(client: client, disconnect: connection.disconnect)
+                        .id(client.credential.token)
                 } else {
                     PairingView(connection: connection)
                 }
@@ -50,6 +51,108 @@ final class ConnectionModel: ObservableObject {
         }
         try Credential.remove()
         client = nil
+    }
+}
+
+/// The paired app: the PC's terminal, its bots and the connection settings.
+private struct HomeView: View {
+    let client: MobileClient
+    let disconnect: () async throws -> Void
+    @SceneStorage("home.section") private var section = "terminal"
+    @State private var terminalAttention = 0
+    @State private var botAttention = 0
+
+    var body: some View {
+        TabView(selection: $section) {
+            TerminalsView(client: client) { terminalAttention = $0 }
+                .tabItem { Label("Terminal", systemImage: "terminal") }
+                .badge(terminalAttention)
+                .tag("terminal")
+            BotsView(client: client) { botAttention = $0 }
+                .tabItem { Label("Bots", systemImage: "bubble.left.and.bubble.right") }
+                .badge(botAttention)
+                .tag("bots")
+            SettingsView(client: client, disconnect: disconnect)
+                .tabItem { Label("Ajustes", systemImage: "gearshape") }
+                .tag("settings")
+        }
+    }
+}
+
+private struct ComputerInfo: Decodable, Sendable {
+    let version: String
+    let features: [String]
+}
+
+private struct SettingsView: View {
+    let client: MobileClient
+    let disconnect: () async throws -> Void
+    @AppStorage("terminal.fitsPhone") private var fitsPhone = true
+    @AppStorage("terminal.fontSize") private var fontSize = 12.0
+    @State private var info: ComputerInfo?
+    @State private var infoError: String?
+    @State private var confirming = false
+    @State private var disconnecting = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Ordenador") {
+                    LabeledContent("Identificador") {
+                        Text(client.credential.computer.id.prefix(12) + "…").fontDesign(.monospaced)
+                    }
+                    if let info {
+                        LabeledContent("Maquina", value: info.version)
+                        LabeledContent("Conexión", value: "Cifrada de extremo a extremo")
+                    } else if let infoError {
+                        Label(infoError, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                Section {
+                    Toggle("Ajustar la terminal al iPhone", isOn: $fitsPhone)
+                    Stepper(value: $fontSize, in: 7...24, step: 1) {
+                        LabeledContent("Tamaño del texto", value: "\(Int(fontSize)) pt")
+                    }
+                } header: {
+                    Text("Terminal")
+                } footer: {
+                    Text("Al ajustarla, la shell de la PC toma el tamaño de la pantalla del iPhone mientras la miras y recupera el suyo al salir. También puedes pellizcar la terminal para cambiar el tamaño del texto.")
+                }
+                Section {
+                    Button("Desvincular iPhone", systemImage: "link.badge.minus", role: .destructive) { confirming = true }
+                        .disabled(disconnecting)
+                    if let error {
+                        Label(error, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.red)
+                    }
+                } footer: {
+                    Text("Podrás volver a conectarte con un código nuevo en Maquina → Ajustes → Conexiones.")
+                }
+            }
+            .navigationTitle("Ajustes")
+            .task {
+                do {
+                    info = try await client.request("info")
+                } catch {
+                    infoError = (error as? ConnectionError)?.isOutdatedComputer == true
+                        ? "Actualiza Maquina en la PC para usar todas las funciones."
+                        : readableError(error)
+                }
+            }
+            .confirmationDialog("¿Desvincular este iPhone?", isPresented: $confirming, titleVisibility: .visible) {
+                Button("Desvincular iPhone", role: .destructive) {
+                    disconnecting = true
+                    Task {
+                        defer { disconnecting = false }
+                        do { try await disconnect() } catch { self.error = readableError(error) }
+                    }
+                }
+            } message: {
+                Text("Podrás volver a conectarte con un código nuevo en Maquina.")
+            }
+        }
     }
 }
 

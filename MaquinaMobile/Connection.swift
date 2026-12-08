@@ -107,7 +107,18 @@ struct Credential: Codable, Sendable {
 }
 
 enum ConnectionError: LocalizedError {
-    case invalidCode, legacyCode, keychain, invalidReply, unauthorized, unreachable, timeout, server(String)
+    case invalidCode, legacyCode, keychain, invalidReply, unauthorized, unreachable, timeout, server(String, status: Int)
+
+    /// The PC answered that it does not know this request: its Maquina is older than the app.
+    var isOutdatedComputer: Bool {
+        if case .server(_, 400) = self { return true }
+        return false
+    }
+
+    var isNotFound: Bool {
+        if case .server(_, 404) = self { return true }
+        return false
+    }
 
     var errorDescription: String? {
         switch self {
@@ -118,7 +129,7 @@ enum ConnectionError: LocalizedError {
         case .unauthorized: "El código caducó o el dispositivo fue desvinculado. Genera otro QR en Maquina."
         case .unreachable: "No se pudo alcanzar la PC por internet. Comprueba que Maquina esté abierta y que la conexión móvil esté en línea."
         case .timeout: "Maquina tardó demasiado en responder. Vuelve a intentarlo."
-        case .server(let message): message
+        case .server(let message, _): message
         }
     }
 }
@@ -182,7 +193,7 @@ private struct MobileReply<Value: Decodable>: Decodable {
         if status == 401 { throw ConnectionError.unauthorized }
         guard status == 200 else {
             let details = try? fields.decode(ErrorBody.self, forKey: .body)
-            throw ConnectionError.server(details?.error ?? "Maquina devolvió el error \(status).")
+            throw ConnectionError.server(details?.error ?? "Maquina devolvió el error \(status).", status: status)
         }
         value = try fields.decode(Value.self, forKey: .body)
     }

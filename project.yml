@@ -6,6 +6,9 @@ packages:
   IrohLib:
     url: https://github.com/n0-computer/iroh-ffi.git
     exactVersion: 1.2.0
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm.git
+    exactVersion: 1.18.0
 settings:
   base:
     SWIFT_VERSION: '6.0'
@@ -18,6 +21,7 @@ targets:
         excludes: [Info.plist]
     dependencies:
       - package: IrohLib
+      - package: SwiftTerm
     info:
       path: MaquinaMobile/Info.plist
       properties:
@@ -29,7 +33,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.maquina.mobile
-        MARKETING_VERSION: '1.0.1'
+        MARKETING_VERSION: '1.1.0'
         CURRENT_PROJECT_VERSION: '2'
         TARGETED_DEVICE_FAMILY: '1'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

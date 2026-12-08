@@ -22,15 +22,13 @@ private struct BotList: Decodable, Sendable { let bots: [Bot] }
 
 struct BotsView: View {
     let client: MobileClient
-    let disconnect: () async throws -> Void
+    let attention: (Int) -> Void
     @Environment(\.scenePhase) private var phase
     @State private var bots: [Bot]?
     @State private var path: [Bot] = []
     @State private var error: String?
-    @State private var showingDisconnect = false
-    @State private var disconnecting = false
 
-    private var shouldRefresh: Bool { phase == .active && path.isEmpty && !disconnecting }
+    private var shouldRefresh: Bool { phase == .active && path.isEmpty }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -60,31 +58,7 @@ struct BotsView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Bots")
             .navigationDestination(for: Bot.self) { bot in ChatView(bot: bot, client: client) }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Actualizar", systemImage: "arrow.clockwise") { Task { await refresh() } }
-                        Button("Desvincular iPhone", systemImage: "link.badge.minus", role: .destructive) { showingDisconnect = true }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                            .accessibilityLabel("Conexión con Maquina")
-                    }
-                    .disabled(disconnecting)
-                }
-            }
             .refreshable { await refresh() }
-            .confirmationDialog("¿Desvincular este iPhone?", isPresented: $showingDisconnect, titleVisibility: .visible) {
-                Button("Desvincular iPhone", role: .destructive) {
-                    disconnecting = true
-                    Task {
-                        defer { disconnecting = false }
-                        do { try await disconnect() }
-                        catch { self.error = readableError(error) }
-                    }
-                }
-            } message: {
-                Text("Podrás volver a conectarte con un código nuevo en Maquina.")
-            }
             .task(id: shouldRefresh) {
                 guard shouldRefresh else { return }
                 while !Task.isCancelled {
@@ -119,6 +93,7 @@ struct BotsView: View {
             let list: BotList = try await client.request("bots")
             guard !Task.isCancelled else { return }
             bots = list.bots
+            attention(list.bots.reduce(0) { $0 + $1.waiting })
             error = nil
         } catch {
             if !Task.isCancelled { self.error = readableError(error) }

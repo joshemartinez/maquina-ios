@@ -67,6 +67,14 @@ final class PairingCodeTests: XCTestCase {
         }
         let chat: ProbeChat = try await client.request("chat", body: lane)
         XCTAssertTrue(chat.messages.contains(where: { $0.text == "Permiso aceptado: true" }))
+        // The PC's terminal from another network: its tabs, the recent output of a shell and typing into it.
+        let desk: DeskLayout = try await client.request("terminals")
+        let shell = try XCTUnwrap(desk.tabs.first?.preferredPane)
+        XCTAssertEqual(shell.shell, "running")
+        let first: ProbeChunk = try await client.request("terminal_read", body: ProbeRead(id: shell.id))
+        XCTAssertTrue(first.reset)
+        XCTAssertGreaterThan(first.cols, 0)
+        let _: Acknowledgement = try await client.request("terminal_input", body: ProbeInput(id: shell.id))
         let _: Acknowledgement = try await client.request("unpair", body: EmptyRequest())
         do {
             let _: ProbeBots = try await client.request("bots")
@@ -93,3 +101,6 @@ private struct ProbeChat: Decodable, Sendable {
     let requests: [Question]
     let messages: [Message]
 }
+private struct ProbeRead: Encodable, Sendable { let id: String; let wait = false }
+private struct ProbeInput: Encodable, Sendable { let id: String; let data = "ls\r" }
+private struct ProbeChunk: Decodable, Sendable { let reset: Bool; let cols: Int; let end: UInt64 }

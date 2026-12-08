@@ -22,12 +22,14 @@ targets:
       path: MaquinaMobile/Info.plist
       properties:
         CFBundleDisplayName: Maquina
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSCameraUsageDescription: Escanea el código QR que muestra Maquina en tu ordenador.
         UILaunchScreen: {}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.maquina.mobile
-        MARKETING_VERSION: '0.1.1'
+        MARKETING_VERSION: '1.0.1'
         CURRENT_PROJECT_VERSION: '2'
         TARGETED_DEVICE_FAMILY: '1'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

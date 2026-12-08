@@ -80,6 +80,7 @@ jobs:
               directory = plist.removesuffix('Info.plist')
               info = plistlib.loads(ipa.read(plist))
               assert info['CFBundleIdentifier'] == 'dev.maquina.mobile'
+              assert info['CFBundleVersion'] == os.environ['GITHUB_RUN_NUMBER']
               assert info['DTSDKName'].startswith('iphoneos')
               assert directory + info['CFBundleExecutable'] in ipa.namelist()
               assert (directory + 'embedded.mobileprovision' in ipa.namelist()) == signed

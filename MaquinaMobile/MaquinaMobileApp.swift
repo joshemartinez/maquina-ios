@@ -30,11 +30,11 @@ final class ConnectionModel: ObservableObject {
     func pair(link: String, name: String) async throws {
         let invite = try PairingCode(link)
         let initial: MobileClient
-        if let pending, pending.code == link {
+        if let pending, pending.code == invite.code, pending.client.credential.computer.id == invite.computer.id {
             initial = pending.client
         } else {
             initial = MobileClient(Credential(computer: invite.computer, token: invite.code, identity: SecretKey.generate().toBytes()))
-            pending = (link, initial)
+            pending = (invite.code, initial)
         }
         let response: PairReply = try await initial.request("pair", body: PairRequest(name: name))
         guard PairingCode.isToken(response.token) else { throw ConnectionError.invalidReply }

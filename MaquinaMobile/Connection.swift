@@ -41,13 +41,19 @@ struct RemoteComputer: Codable, Sendable {
         guard id.utf8.count == 64, id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               (try? EndpointId.fromString(s: id)) != nil,
               let url = URLComponents(string: relay), url.scheme == "https", let host = url.host?.lowercased(),
-              host.trimmingCharacters(in: CharacterSet(charactersIn: ".")).hasSuffix(".relay.n0.iroh.link"),
               url.user == nil, url.password == nil, url.port == nil || url.port == 443,
               url.path.isEmpty || url.path == "/", url.query == nil, url.fragment == nil else {
             throw ConnectionError.invalidCode
         }
+        let suffix = ".relay.n0.iroh.link"
+        let domain = host.hasSuffix(".") ? String(host.dropLast()) : host
+        let label = domain.dropLast(suffix.count)
+        guard domain.hasSuffix(suffix), (1...63).contains(label.utf8.count), label.first != "-", label.last != "-",
+              label.utf8.allSatisfy({ (48...57).contains($0) || (97...122).contains($0) || $0 == 45 }) else {
+            throw ConnectionError.invalidCode
+        }
         self.id = id
-        self.relay = relay
+        self.relay = "https://\(host)/"
     }
 
     init(from decoder: Decoder) throws {

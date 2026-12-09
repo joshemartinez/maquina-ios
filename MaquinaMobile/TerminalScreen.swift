@@ -228,7 +228,7 @@ final class KeyBar: UIInputView {
     }
 
     private func send(_ bytes: [UInt8]) {
-        UIDevice.current.playInputClick()
+        KeySounds.shared.keyBar()
         terminal?.send(bytes)
     }
 
@@ -247,7 +247,7 @@ final class KeyBar: UIInputView {
 
     @objc private func insert(_ sender: UIButton) {
         guard let text = sender.accessibilityIdentifier else { return }
-        UIDevice.current.playInputClick()
+        KeySounds.shared.keyBar()
         terminal?.insertText(text)
     }
 
@@ -437,7 +437,9 @@ extension TerminalLink: @preconcurrency TerminalViewDelegate {
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 
     func send(source: TerminalView, data: ArraySlice<UInt8>) {
-        type(String(decoding: data, as: UTF8.self))
+        let text = String(decoding: data, as: UTF8.self)
+        KeySounds.shared.typed(bytes: text)
+        type(text)
     }
 
     func requestOpenLink(source: TerminalView, link: String, params: [String: String]) {

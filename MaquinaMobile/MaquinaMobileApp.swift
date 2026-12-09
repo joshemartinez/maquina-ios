@@ -7,6 +7,10 @@ import VisionKit
 struct MaquinaMobileApp: App {
     @StateObject private var connection = ConnectionModel()
 
+    init() {
+        SoundSettings.register()
+    }
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -19,6 +23,7 @@ struct MaquinaMobileApp: App {
             }
             .tint(Color(red: 0.70, green: 0.59, blue: 0.98))
             .preferredColorScheme(.dark)
+            .background(SoundHooks().frame(width: 0, height: 0))
         }
     }
 }
@@ -119,6 +124,7 @@ private struct SettingsView: View {
                 } footer: {
                     Text("La terminal se ve con el tamaño que tiene en la PC; mirarla desde el iPhone nunca cambia la PC. Pellizca la terminal para cambiar el tamaño del texto.")
                 }
+                SoundSettingsSection()
                 Section {
                     Button("Desvincular iPhone", systemImage: "link.badge.minus", role: .destructive) { confirming = true }
                         .disabled(disconnecting)

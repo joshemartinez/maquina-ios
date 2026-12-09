@@ -31,6 +31,8 @@ final class Dictation: ObservableObject {
         task = nil
         listening = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // key and tap sounds play again, mixed with other apps
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
     }
 
     private func begin() {

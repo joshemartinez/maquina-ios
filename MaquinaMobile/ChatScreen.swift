@@ -774,7 +774,18 @@ private struct AnswerCard: View {
     let agent: String
     @ObservedObject var chat: ChatModel
     let openTerminal: () -> Void
-    @State private var lines: [String] = []
+    @StateObject private var screen: ScreenMirror
+
+    init(client: MobileClient, pane: String, agent: String, chat: ChatModel, openTerminal: @escaping () -> Void) {
+        self.client = client
+        self.pane = pane
+        self.agent = agent
+        self.chat = chat
+        self.openTerminal = openTerminal
+        _screen = StateObject(wrappedValue: ScreenMirror(client: client, pane: pane))
+    }
+
+    private var lines: [String] { screen.lines }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -807,12 +818,8 @@ private struct AnswerCard: View {
         .padding(12)
         .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.orange.opacity(0.35)))
-        .task(id: pane) {
-            while !Task.isCancelled {
-                await peek()
-                try? await Task.sleep(for: .seconds(2.5))
-            }
-        }
+        .onAppear { screen.start() }
+        .onDisappear { screen.stop() }
     }
 
     private func answer(_ title: String, action: @escaping () -> Void) -> some View {
@@ -825,11 +832,60 @@ private struct AnswerCard: View {
         }
         .buttonStyle(.plain)
     }
+}
 
-    /// Rebuilds the PC's screen from the shell's recent output and keeps its last lines.
-    private func peek() async {
-        guard let chunk: TerminalChunk = try? await client.request("terminal_read", body: ReadRequest(id: pane, since: nil, wait: false)) else { return }
-        lines = ScreenText.lastLines(of: chunk, count: 14)
+/// Follows a shell's screen without drawing it: the tail once, then only what is new, into a hidden terminal.
+@MainActor
+final class ScreenMirror: ObservableObject {
+    private final class Silent: TerminalDelegate {
+        func send(source: Terminal, data: ArraySlice<UInt8>) {}
+    }
+
+    @Published private(set) var lines: [String] = []
+    let client: MobileClient
+    let pane: String
+    private let silent = Silent()
+    private var terminal: Terminal?
+    private var offset: UInt64?
+    private var reader: Task<Void, Never>?
+
+    init(client: MobileClient, pane: String) {
+        self.client = client
+        self.pane = pane
+    }
+
+    func start() {
+        guard reader == nil else { return }
+        reader = Task { [weak self] in await self?.follow() }
+    }
+
+    func stop() {
+        reader?.cancel()
+        reader = nil
+    }
+
+    private func follow() async {
+        while !Task.isCancelled {
+            do {
+                let chunk: TerminalChunk = try await client.request("terminal_read", body: ReadRequest(id: pane, since: offset, wait: offset != nil))
+                guard !Task.isCancelled else { return }
+                apply(chunk)
+            } catch {
+                guard !Task.isCancelled else { return }
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
+    }
+
+    private func apply(_ chunk: TerminalChunk) {
+        let cols = max(20, chunk.cols), rows = max(5, chunk.rows)
+        if chunk.reset || terminal == nil || terminal?.cols != cols || terminal?.rows != rows {
+            terminal = Terminal(delegate: silent, options: TerminalOptions(cols: cols, rows: rows, scrollback: 0))
+        }
+        guard let terminal else { return }
+        if !chunk.data.isEmpty { terminal.feed(text: chunk.data) }
+        offset = chunk.end
+        lines = ScreenText.lines(of: terminal, count: 14)
     }
 }
 
@@ -844,6 +900,12 @@ enum ScreenText {
         let silent = Silent()
         let terminal = Terminal(delegate: silent, options: TerminalOptions(cols: max(20, chunk.cols), rows: max(5, chunk.rows), scrollback: 0))
         terminal.feed(text: chunk.data)
+        return lines(of: terminal, count: count)
+    }
+
+    /// The last lines with something on them of what a terminal shows now.
+    @MainActor
+    static func lines(of terminal: Terminal, count: Int) -> [String] {
         var rows = (0..<terminal.rows).map { terminal.getLine(row: $0)?.translateToString(trimRight: true) ?? "" }
         while rows.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { rows.removeLast() }
         while rows.first?.trimmingCharacters(in: .whitespaces).isEmpty == true { rows.removeFirst() }

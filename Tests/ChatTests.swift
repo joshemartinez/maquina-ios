@@ -91,6 +91,12 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(git.files[0].added, 3)
     }
 
+    func testReadsWhatTheTerminalScreenShows() throws {
+        let json = #"{"data":"hola\r\n\u001b[31mmundo\u001b[0m\r\n\r\n","end":20,"reset":true,"cols":40,"rows":6,"running":true}"#
+        let chunk = try JSONDecoder().decode(TerminalChunk.self, from: Data(json.utf8))
+        XCTAssertEqual(ScreenText.lastLines(of: chunk, count: 10), ["hola", "mundo"])
+    }
+
     func testDiffLinesKeepTheirKind() {
         let lines = DiffLine.parse("diff --git a/x b/x\nindex 1..2\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-viejo\n+nuevo\n contexto")
         XCTAssertEqual(lines.map(\.kind), ["@", "-", "+", " "])

@@ -431,6 +431,7 @@ struct FileScreen: View {
 
 // MARK: - Checks and turns
 
+@MainActor
 private func turnsOf(_ desk: DeskModel, tab: String, pane: String) -> [DeskTurn] {
     desk.layout?.tab(tab)?.panes.first { $0.id == pane }?.turns ?? []
 }

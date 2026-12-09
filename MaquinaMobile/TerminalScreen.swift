@@ -8,13 +8,13 @@ struct GridSize: Equatable, Sendable {
     let rows: Int
 }
 
-private struct ReadRequest: Encodable, Sendable {
+struct ReadRequest: Encodable, Sendable {
     let id: String
     let since: UInt64?
     let wait: Bool
 }
 
-private struct TerminalChunk: Decodable, Sendable {
+struct TerminalChunk: Decodable, Sendable {
     let data: String
     let end: UInt64
     let reset: Bool
@@ -28,12 +28,6 @@ private struct InputRequest: Encodable, Sendable {
     let data: String
 }
 
-private struct SizeRequest: Encodable, Sendable {
-    let id: String
-    let cols: Int?
-    let rows: Int?
-}
-
 // MARK: - Terminal view
 
 /// The PC's terminal already answers what programs ask the terminal (cursor position, colours…): this copy only
@@ -42,17 +36,19 @@ final class MirrorTerminalView: TerminalView {
     override func send(source: Terminal, data: ArraySlice<UInt8>) {}
 }
 
-/// Hosts the terminal at the exact columns and rows of the PC's shell, choosing the largest font that fits.
+/// Hosts the terminal at the exact columns and rows of the PC's shell (the phone never resizes it): the largest
+/// text that fits, down to a readable minimum; wider shells scroll sideways.
 final class TerminalHostView: UIView {
     static let background = UIColor(red: 0.047, green: 0.047, blue: 0.066, alpha: 1)
+    /// Smaller than this is unreadable on a phone: wide shells scroll sideways instead.
+    static let minimumFont: CGFloat = 7
 
     let terminal: MirrorTerminalView
+    private let scroller = UIScrollView()
     /// The shell's size on the PC (nil until the first output arrives).
     var grid: GridSize? { didSet { if grid != oldValue { setNeedsLayout() } } }
-    /// The user's text size; smaller only when the PC's grid would not fit.
+    /// The user's text size; smaller when the PC's grid would not fit, but never below the minimum.
     var fontSize: CGFloat = 12 { didSet { if fontSize != oldValue { setNeedsLayout() } } }
-    /// Columns and rows that fit this screen at the user's text size.
-    var onAvailableGrid: ((GridSize) -> Void)?
     var onFontSize: ((CGFloat) -> Void)?
     private var pinchStart: CGFloat = 12
     /// Measured cells by text size (they only depend on the font and the screen).
@@ -69,7 +65,11 @@ final class TerminalHostView: UIView {
         terminal.keyboardAppearance = .dark
         terminal.allowMouseReporting = false
         terminal.optionAsMetaKey = true
-        addSubview(terminal)
+        scroller.alwaysBounceVertical = false
+        scroller.showsVerticalScrollIndicator = false
+        scroller.contentInsetAdjustmentBehavior = .never
+        scroller.addSubview(terminal)
+        addSubview(scroller)
         addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:))))
     }
 
@@ -91,36 +91,31 @@ final class TerminalHostView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        scroller.frame = bounds
         let laidOut = bounds.width > 40 && bounds.height > 40
         guard laidOut || grid != nil else { return }
+        let target = grid ?? GridSize(cols: 80, rows: 24)
         // Before the screen has a size, output is still replayed at the PC's grid so nothing wraps wrongly.
         let available = laidOut ? bounds.size : CGSize(width: 100_000, height: 100_000)
-        let preferred = cell(at: fontSize)
-        let fits = GridSize(cols: max(20, Int(available.width / preferred.width)), rows: max(5, Int(available.height / preferred.height)))
-        if laidOut { onAvailableGrid?(fits) }
-        let target = grid ?? fits
         var size = fontSize
-        var cell = preferred
-        let scale = min(1, available.width / (CGFloat(target.cols) * cell.width), available.height / (CGFloat(target.rows) * cell.height))
-        if scale < 1 {
-            size = max(3, (fontSize * scale * 4).rounded(.down) / 4)
+        var cell = cell(at: size)
+        while size > Self.minimumFont,
+              CGFloat(target.cols) * cell.width > available.width || CGFloat(target.rows) * cell.height > available.height {
+            size = max(Self.minimumFont, size - 0.25)
             cell = self.cell(at: size)
-            while size > 3, CGFloat(target.cols) * cell.width > available.width || CGFloat(target.rows) * cell.height > available.height {
-                size -= 0.25
-                cell = self.cell(at: size)
-            }
         }
         if abs(terminal.font.pointSize - size) > 0.01 { terminal.font = Self.font(size) }
         let width = CGFloat(target.cols) * cell.width + 0.5
         let height = CGFloat(target.rows) * cell.height + 0.5
         let frame = CGRect(x: max(0, ((available.width - width) / 2).rounded(.down)), y: 0, width: width, height: height)
         if terminal.frame != frame { terminal.frame = frame }
+        scroller.contentSize = CGSize(width: max(width, bounds.width), height: min(height, max(bounds.height, 1)))
     }
 
     @objc private func pinched(_ gesture: UIPinchGestureRecognizer) {
         switch gesture.state {
         case .began: pinchStart = fontSize
-        case .changed: fontSize = min(24, max(7, (pinchStart * gesture.scale * 2).rounded() / 2))
+        case .changed: fontSize = min(24, max(Self.minimumFont, (pinchStart * gesture.scale * 2).rounded() / 2))
         case .ended, .cancelled: onFontSize?(fontSize)
         default: break
         }
@@ -282,6 +277,66 @@ final class KeyBar: UIInputView {
     @objc private func dismissKeyboard() { _ = terminal?.resignFirstResponder() }
 }
 
+// MARK: - Typing into a shell
+
+/// Sends keys to one of the PC's shells in order: one request at a time, and what is typed meanwhile goes in the next.
+@MainActor
+final class PaneWriter {
+    let client: MobileClient
+    let pane: String
+    var onError: ((String) -> Void)?
+    private var pending = ""
+    private var sending = false
+
+    init(client: MobileClient, pane: String) {
+        self.client = client
+        self.pane = pane
+    }
+
+    func type(_ text: String) {
+        guard !text.isEmpty else { return }
+        pending += text
+        flush()
+    }
+
+    /// Sends a whole line, as a paste when asked (agents take pastes, so line breaks stay inside the message), then Enter.
+    func sendLine(_ text: String, bracketed: Bool) {
+        let line = text.replacingOccurrences(of: "\r\n", with: "\n")
+        if bracketed {
+            type("\u{1b}[200~\(line)\u{1b}[201~")
+        } else {
+            type(line.replacingOccurrences(of: "\n", with: "\r"))
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(140))
+            self?.type("\r")
+        }
+    }
+
+    private func flush() {
+        guard !sending, !pending.isEmpty else { return }
+        var chunk = ""
+        var bytes = 0
+        for character in pending {
+            let size = character.utf8.count
+            if bytes + size > 12_000 { break }
+            chunk.append(character)
+            bytes += size
+        }
+        pending.removeFirst(chunk.count)
+        sending = true
+        Task { [weak self, client, pane] in
+            do {
+                let _: Acknowledgement = try await client.request("terminal_input", body: InputRequest(id: pane, data: chunk))
+            } catch {
+                self?.onError?(readableError(error))
+            }
+            self?.sending = false
+            self?.flush()
+        }
+    }
+}
+
 // MARK: - Live link to one shell
 
 @MainActor
@@ -295,47 +350,27 @@ final class TerminalLink: ObservableObject {
     @Published var problem: String?
     private var offset: UInt64?
     private var reader: Task<Void, Never>?
-    private var pending = ""
-    private var sending = false
-    private var fitTask: Task<Void, Never>?
-    private var fitted: GridSize?
+    private let writer: PaneWriter
     private let haptic = UIImpactFeedbackGenerator(style: .light)
 
-    /// Whether the PC's shell takes this screen's size while the phone shows it.
-    var fitsPhone: Bool {
-        didSet {
-            guard fitsPhone != oldValue else { return }
-            if fitsPhone {
-                host.setNeedsLayout()
-            } else {
-                restoreSize()
-            }
-        }
-    }
-
-    init(client: MobileClient, pane: String, fitsPhone: Bool, fontSize: CGFloat) {
+    init(client: MobileClient, pane: String, fontSize: CGFloat) {
         self.client = client
         self.pane = pane
-        self.fitsPhone = fitsPhone
+        writer = PaneWriter(client: client, pane: pane)
         host.fontSize = fontSize
+        writer.onError = { [weak self] message in self?.problem = message }
         host.terminal.terminalDelegate = self
         host.terminal.inputAccessoryView = KeyBar(terminal: host.terminal)
-        host.onAvailableGrid = { [weak self] grid in self?.phoneFits(grid) }
     }
 
     func start() {
         guard reader == nil, !gone else { return }
         reader = Task { [weak self] in await self?.follow() }
-        if fitsPhone {
-            fitted = nil
-            host.setNeedsLayout()
-        }
     }
 
     func stop() {
         reader?.cancel()
         reader = nil
-        restoreSize()
     }
 
     private func follow() async {
@@ -375,80 +410,20 @@ final class TerminalLink: ObservableObject {
         ready = true
     }
 
-    // Typing: one request at a time keeps the order; what is typed meanwhile goes in the next one.
-
     func type(_ text: String) {
-        guard !text.isEmpty, !gone else { return }
-        pending += text
-        flush()
+        guard !gone else { return }
+        writer.type(text)
     }
 
     /// Sends a whole line, as a paste when the program asks for pastes (agents), then Enter.
     func sendLine(_ text: String) {
-        let line = text.replacingOccurrences(of: "\r\n", with: "\n")
-        if host.terminal.getTerminal().bracketedPasteMode {
-            type("\u{1b}[200~\(line)\u{1b}[201~")
-        } else {
-            type(line.replacingOccurrences(of: "\n", with: "\r"))
-        }
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(140))
-            self?.type("\r")
-        }
+        guard !gone else { return }
+        writer.sendLine(text, bracketed: host.terminal.getTerminal().bracketedPasteMode)
     }
 
     func arrow(up: Bool) {
         let application = host.terminal.getTerminal().applicationCursor
         type(up ? (application ? "\u{1b}OA" : "\u{1b}[A") : (application ? "\u{1b}OB" : "\u{1b}[B"))
-    }
-
-    private func flush() {
-        guard !sending, !pending.isEmpty else { return }
-        var chunk = ""
-        var bytes = 0
-        for character in pending {
-            let size = character.utf8.count
-            if bytes + size > 12_000 { break }
-            chunk.append(character)
-            bytes += size
-        }
-        pending.removeFirst(chunk.count)
-        sending = true
-        Task { [weak self, client, pane] in
-            do {
-                let _: Acknowledgement = try await client.request("terminal_input", body: InputRequest(id: pane, data: chunk))
-            } catch {
-                self?.problem = readableError(error)
-            }
-            self?.sending = false
-            self?.flush()
-        }
-    }
-
-    // Size: the shell follows the phone's screen while it is shown here, then goes back to the PC's size.
-
-    private func phoneFits(_ grid: GridSize) {
-        guard fitsPhone, reader != nil, grid != fitted else { return }
-        fitted = grid
-        fitTask?.cancel()
-        fitTask = Task { [weak self, client, pane] in
-            try? await Task.sleep(for: .milliseconds(320))
-            guard !Task.isCancelled else { return }
-            do {
-                let _: Acknowledgement = try await client.request("terminal_size", body: SizeRequest(id: pane, cols: grid.cols, rows: grid.rows))
-            } catch {
-                self?.fitted = nil
-            }
-        }
-    }
-
-    private func restoreSize() {
-        fitTask?.cancel()
-        guard fitted != nil else { return }
-        fitted = nil
-        Task { [client, pane] in
-            let _: Acknowledgement? = try? await client.request("terminal_size", body: SizeRequest(id: pane, cols: nil, rows: nil))
-        }
     }
 
     func bell() { haptic.impactOccurred() }
@@ -556,7 +531,6 @@ struct TerminalScreen: View {
 
 private struct TerminalPaneView: View {
     @StateObject private var link: TerminalLink
-    @AppStorage("terminal.fitsPhone") private var fitsPhone = true
     @AppStorage("terminal.fontSize") private var fontSize = 12.0
     @Environment(\.scenePhase) private var phase
     @State private var draft = ""
@@ -564,9 +538,8 @@ private struct TerminalPaneView: View {
     let agent: PaneAgent?
 
     init(client: MobileClient, pane: String, agent: PaneAgent?) {
-        let fits = UserDefaults.standard.object(forKey: "terminal.fitsPhone") as? Bool ?? true
         let size = UserDefaults.standard.object(forKey: "terminal.fontSize") as? Double ?? 12
-        _link = StateObject(wrappedValue: TerminalLink(client: client, pane: pane, fitsPhone: fits, fontSize: size))
+        _link = StateObject(wrappedValue: TerminalLink(client: client, pane: pane, fontSize: size))
         self.agent = agent
     }
 
@@ -592,7 +565,6 @@ private struct TerminalPaneView: View {
         .onChange(of: phase) { _, phase in
             if phase == .active { link.start() } else if phase == .background { link.stop() }
         }
-        .onChange(of: fitsPhone) { _, fits in link.fitsPhone = fits }
         .onChange(of: fontSize) { _, size in link.host.fontSize = CGFloat(size) }
     }
 
@@ -690,10 +662,6 @@ private struct TerminalPaneView: View {
 
     private var options: some View {
         Menu {
-            Picker("Tamaño de la terminal", selection: $fitsPhone) {
-                Label("Ajustar al iPhone", systemImage: "iphone").tag(true)
-                Label("Igual que en la PC", systemImage: "desktopcomputer").tag(false)
-            }
             Section("Texto") {
                 Button("Más grande", systemImage: "textformat.size.larger") { fontSize = min(24, fontSize + 1) }
                 Button("Más pequeño", systemImage: "textformat.size.smaller") { fontSize = max(7, fontSize - 1) }

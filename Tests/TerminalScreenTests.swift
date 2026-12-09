@@ -14,7 +14,7 @@ final class TerminalScreenTests: XCTestCase {
     func testShowsThePcGridExactlyOnThePhone() {
         let host = TerminalHostView()
         host.frame = CGRect(x: 0, y: 0, width: 390, height: 640)
-        for grid in [GridSize(cols: 120, rows: 30), GridSize(cols: 48, rows: 40), GridSize(cols: 160, rows: 50), GridSize(cols: 80, rows: 24)] {
+        for grid in [GridSize(cols: 48, rows: 40), GridSize(cols: 80, rows: 24)] {
             host.grid = grid
             layOut(host)
             let terminal = host.terminal.getTerminal()
@@ -25,19 +25,18 @@ final class TerminalScreenTests: XCTestCase {
         }
     }
 
-    func testOffersTheGridThatFitsAtTheUsersTextSize() {
+    func testWideShellsKeepTheirSizeAndScrollSideways() {
         let host = TerminalHostView()
-        var offered: GridSize?
-        host.onAvailableGrid = { offered = $0 }
-        host.fontSize = 13
-        host.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
-        layOut(host)
-        let cell = host.cell(at: 13)
-        XCTAssertEqual(offered, GridSize(cols: Int(390 / cell.width), rows: Int(600 / cell.height)))
-        host.grid = offered
-        layOut(host)
-        XCTAssertEqual(host.terminal.font.pointSize, 13, accuracy: 0.01)
-        XCTAssertEqual(host.terminal.getTerminal().cols, offered?.cols)
+        host.frame = CGRect(x: 0, y: 0, width: 390, height: 640)
+        for grid in [GridSize(cols: 120, rows: 30), GridSize(cols: 160, rows: 50)] {
+            host.grid = grid
+            layOut(host)
+            let terminal = host.terminal.getTerminal()
+            XCTAssertEqual(terminal.cols, grid.cols, "columns for \(grid)")
+            XCTAssertEqual(terminal.rows, grid.rows, "rows for \(grid)")
+            XCTAssertEqual(host.terminal.font.pointSize, TerminalHostView.minimumFont, accuracy: 0.01)
+            XCTAssertGreaterThan(host.terminal.frame.width, 390)
+        }
     }
 
     func testTheMirrorNeverAnswersForTheShell() {

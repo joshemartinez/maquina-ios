@@ -75,6 +75,9 @@ final class PairingCodeTests: XCTestCase {
         XCTAssertTrue(first.reset)
         XCTAssertGreaterThan(first.cols, 0)
         let _: Acknowledgement = try await client.request("terminal_input", body: ProbeInput(id: shell.id))
+        // A shell without a coding agent has no conversation: the phone shows it as a terminal.
+        let conversation: ProbeConversation = try await client.request("terminal_chat", body: ProbeRead(id: shell.id))
+        XCTAssertFalse(conversation.supported)
         let _: Acknowledgement = try await client.request("unpair", body: EmptyRequest())
         do {
             let _: ProbeBots = try await client.request("bots")
@@ -104,3 +107,4 @@ private struct ProbeChat: Decodable, Sendable {
 private struct ProbeRead: Encodable, Sendable { let id: String; let wait = false }
 private struct ProbeInput: Encodable, Sendable { let id: String; let data = "ls\r" }
 private struct ProbeChunk: Decodable, Sendable { let reset: Bool; let cols: Int; let end: UInt64 }
+private struct ProbeConversation: Decodable, Sendable { let supported: Bool }

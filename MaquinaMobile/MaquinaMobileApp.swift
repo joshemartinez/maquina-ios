@@ -87,7 +87,6 @@ private struct ComputerInfo: Decodable, Sendable {
 private struct SettingsView: View {
     let client: MobileClient
     let disconnect: () async throws -> Void
-    @AppStorage("terminal.fitsPhone") private var fitsPhone = true
     @AppStorage("terminal.fontSize") private var fontSize = 12.0
     @State private var info: ComputerInfo?
     @State private var infoError: String?
@@ -112,14 +111,13 @@ private struct SettingsView: View {
                     }
                 }
                 Section {
-                    Toggle("Ajustar la terminal al iPhone", isOn: $fitsPhone)
                     Stepper(value: $fontSize, in: 7...24, step: 1) {
                         LabeledContent("Tamaño del texto", value: "\(Int(fontSize)) pt")
                     }
                 } header: {
                     Text("Terminal")
                 } footer: {
-                    Text("Al ajustarla, la shell de la PC toma el tamaño de la pantalla del iPhone mientras la miras y recupera el suyo al salir. También puedes pellizcar la terminal para cambiar el tamaño del texto.")
+                    Text("La terminal se ve con el tamaño que tiene en la PC; mirarla desde el iPhone nunca cambia la PC. Pellizca la terminal para cambiar el tamaño del texto.")
                 }
                 Section {
                     Button("Desvincular iPhone", systemImage: "link.badge.minus", role: .destructive) { confirming = true }

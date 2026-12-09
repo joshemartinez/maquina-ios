@@ -92,8 +92,13 @@ struct DeskPane: Decodable, Identifiable, Hashable, Sendable {
     let agent: PaneAgent?
     /// running, exited or starting (terminal panes only)
     let shell: String?
+    /// The agent's recorded turns in this shell, oldest first (PCs before 1.2 send none).
+    let turns: [DeskTurn]?
 
     var isTerminal: Bool { kind == "terminal" }
+
+    /// Shown as a conversation (the agent keeps a log the PC can read) rather than as a terminal.
+    var hasChat: Bool { agent?.hasChat == true }
 
     var folder: String {
         guard let cwd, !cwd.isEmpty else { return "" }
@@ -106,6 +111,46 @@ struct PaneAgent: Decodable, Hashable, Sendable {
     let name: String
     let status: String
     let since: Double?
+
+    var hasChat: Bool { ["claude", "codex"].contains(id) }
+}
+
+/// One stretch of work of an agent: the files it changed and the project check that ran after it.
+struct DeskTurn: Decodable, Identifiable, Hashable, Sendable {
+    let id: String
+    let startedAt: Double
+    let endedAt: Double
+    let undone: Bool?
+    let files: [TurnFile]
+    let fileCount: Int?
+    let check: TurnCheck?
+
+    var added: Int { files.reduce(0) { $0 + ($1.added ?? 0) } }
+    var removed: Int { files.reduce(0) { $0 + ($1.removed ?? 0) } }
+    var changedFiles: Int { fileCount ?? files.count }
+}
+
+struct TurnFile: Decodable, Identifiable, Hashable, Sendable {
+    let path: String
+    let status: String
+    let added: Int?
+    let removed: Int?
+    var id: String { path }
+
+    var name: String { path.split(separator: "/").last.map(String.init) ?? path }
+    var folder: String {
+        let parts = path.split(separator: "/")
+        return parts.count > 1 ? parts.dropLast().joined(separator: "/") : ""
+    }
+}
+
+struct TurnCheck: Decodable, Hashable, Sendable {
+    let status: String
+    let command: String
+    let code: Int?
+    let at: Double
+    let note: String?
+    let excerpt: String?
 }
 
 struct AgentChoice: Decodable, Identifiable, Hashable, Sendable {
@@ -116,6 +161,8 @@ struct AgentChoice: Decodable, Identifiable, Hashable, Sendable {
 struct TerminalRoute: Hashable {
     let tab: String
     let pane: String
+    /// Show the shell as a terminal even when its agent has a conversation.
+    var terminal = false
 }
 
 enum AgentState {
@@ -170,6 +217,8 @@ final class DeskModel: ObservableObject {
     @Published var problem: String?
     @Published private(set) var outdated = false
     @Published var busy = false
+    /// Titles of the agents' conversations, by pane, as the phone learns them.
+    @Published var titles: [String: String] = [:]
 
     init(client: MobileClient) { self.client = client }
 
@@ -215,7 +264,7 @@ final class DeskModel: ObservableObject {
 struct TerminalsView: View {
     @StateObject private var desk: DeskModel
     @Environment(\.scenePhase) private var phase
-    @State private var path: [TerminalRoute] = []
+    @State private var path = NavigationPath()
     @State private var renaming: DeskTab?
     @State private var newName = ""
     @State private var closing: DeskTab?
@@ -237,8 +286,16 @@ struct TerminalsView: View {
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Terminal")
+            .navigationDestination(for: ProjectRoute.self) { route in
+                ProjectScreen(desk: desk, route: route, path: $path)
+            }
             .navigationDestination(for: TerminalRoute.self) { route in
-                TerminalScreen(desk: desk, route: route)
+                let pane = desk.layout?.tab(route.tab)?.panes.first { $0.id == route.pane }
+                if !route.terminal, pane?.hasChat == true {
+                    ChatScreen(desk: desk, route: route, path: $path)
+                } else {
+                    TerminalScreen(desk: desk, route: route)
+                }
             }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { newMenu } }
             .refreshable { await desk.refresh() }
@@ -322,8 +379,7 @@ struct TerminalsView: View {
     @ViewBuilder
     private func tabRow(_ tab: DeskTab) -> some View {
         let row = HStack(spacing: 13) {
-            Image(systemName: tab.terminalPanes.contains { $0.agent != nil } ? "sparkles" : "terminal")
-                .font(.system(size: 17, weight: .semibold))
+            AgentIcon(agent: tab.terminalPanes.compactMap(\.agent).first?.id, size: 19)
                 .foregroundStyle(tab.parked ? Color.secondary : Color.accentColor)
                 .frame(width: 40, height: 40)
                 .background((tab.parked ? Color.secondary : Color.accentColor).opacity(0.13), in: RoundedRectangle(cornerRadius: 11))
@@ -371,8 +427,7 @@ struct TerminalsView: View {
 
     private func agentRow(_ tab: DeskTab, _ pane: DeskPane) -> some View {
         HStack(spacing: 13) {
-            Image(systemName: AgentState.symbol(pane.agent?.status))
-                .font(.system(size: 18, weight: .semibold))
+            AgentIcon(agent: pane.agent?.id, size: 19)
                 .foregroundStyle(AgentState.color(pane.agent?.status))
                 .frame(width: 40, height: 40)
                 .background(AgentState.color(pane.agent?.status).opacity(0.14), in: RoundedRectangle(cornerRadius: 11))

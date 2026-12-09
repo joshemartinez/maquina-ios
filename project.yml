@@ -35,7 +35,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.maquina.mobile
-        MARKETING_VERSION: '1.3.0'
+        MARKETING_VERSION: '1.4.0'
         CURRENT_PROJECT_VERSION: '2'
         TARGETED_DEVICE_FAMILY: '1'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

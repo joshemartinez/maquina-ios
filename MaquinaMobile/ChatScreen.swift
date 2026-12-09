@@ -163,7 +163,11 @@ final class ChatModel: ObservableObject {
             loaded = true
             return
         }
-        if let status = page.status { self.status = status }
+        if let status = page.status {
+            // an agent that was working and stops has finished its reply
+            if self.status == "working" && status != "working" { KeySounds.shared.agentDone() }
+            self.status = status
+        }
         if let title = page.title, !title.isEmpty { self.title = title }
         let incoming = page.events ?? []
         let start = page.start ?? 0

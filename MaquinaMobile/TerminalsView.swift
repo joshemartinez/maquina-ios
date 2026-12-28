@@ -270,9 +270,15 @@ struct TerminalsView: View {
     @State private var closing: DeskTab?
     /// A shell the phone asked for, opened as soon as the PC lists it.
     @State private var awaiting: String?
+    let machines: [(id: String, name: String)]
+    let machine: String
+    let choose: (String) -> Void
     let attention: (Int) -> Void
 
-    init(client: MobileClient, attention: @escaping (Int) -> Void) {
+    init(client: MobileClient, machines: [(id: String, name: String)], machine: String, choose: @escaping (String) -> Void, attention: @escaping (Int) -> Void) {
+        self.machines = machines
+        self.machine = machine
+        self.choose = choose
         _desk = StateObject(wrappedValue: DeskModel(client: client))
         self.attention = attention
     }
@@ -285,7 +291,8 @@ struct TerminalsView: View {
                 content
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Terminal")
+            .nightList()
+            .navigationTitle("Código")
             .navigationDestination(for: ProjectRoute.self) { route in
                 ProjectScreen(desk: desk, route: route, path: $path)
             }
@@ -297,7 +304,18 @@ struct TerminalsView: View {
                     TerminalScreen(desk: desk, route: route)
                 }
             }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { newMenu } }
+            .toolbar {
+                if machines.count > 1 {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            ForEach(machines, id: \.id) { item in
+                                Button(item.name, systemImage: item.id == machine ? "checkmark" : "desktopcomputer") { choose(item.id) }
+                            }
+                        } label: { Image(systemName: "desktopcomputer").accessibilityLabel("Elegir computadora") }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) { newMenu }
+            }
             .refreshable { await desk.refresh() }
             .task(id: polling) {
                 guard polling else { return }
@@ -349,6 +367,7 @@ struct TerminalsView: View {
                         NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) { agentRow(item.tab, item.pane) }
                     }
                 }
+                .nightRow()
             }
             let finished = layout.finished
             if !finished.isEmpty {
@@ -357,6 +376,7 @@ struct TerminalsView: View {
                         NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) { agentRow(item.tab, item.pane) }
                     }
                 }
+                .nightRow()
             }
             ForEach(layout.spaces) { space in
                 let tabs = layout.tabs.filter { $0.space == space.id }.sorted { !$0.parked && $1.parked }
@@ -368,6 +388,7 @@ struct TerminalsView: View {
                 } header: {
                     Label(space.name, systemImage: space.active == true ? "folder.fill" : "folder").textCase(nil)
                 }
+                .nightRow()
             }
         } else if let problem = desk.problem {
             Label(problem, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)

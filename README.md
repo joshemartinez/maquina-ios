@@ -1,14 +1,21 @@
 # Maquina para iPhone
 
-La aplicación lleva al iPhone la terminal y los bots de Maquina. En **Terminal** ves los espacios y pestañas de la PC con el estado de cada agente (te necesita, trabajando, terminó). Puedes abrir cualquier shell en vivo, escribir con el teclado y su barra de teclas (Esc, Tab, Ctrl, Alt, flechas, ⌃C) o con el campo de mensaje, que admite autocorrección y dictado. También tienes respuestas rápidas para agentes, puedes abrir terminales y agentes nuevos (también en un worktree propio), y cerrar, renombrar o aparcar pestañas. Mientras miras una shell, toma el tamaño del iPhone y recupera el suyo al salir; en Ajustes se puede ver con el tamaño de la PC. En **Bots** puedes chatear, detener un encargo y responder preguntas y permisos. Los pagos y las credenciales de la bóveda se revisan en el ordenador.
+Tus agentes de Maquina en el iPhone. Todo ocurre en tu computadora; el teléfono es la forma de hablar con ella.
 
-## Emparejar
+- **Agentes**: todos los agentes de tus computadoras en una lista, con conversaciones, archivos, las herramientas que usa cada respuesta, permisos y preguntas, grupos, voz en vivo, modelo, memoria, habilidades y conexiones.
+- **Código**: los espacios y pestañas de la terminal, con sus agentes de programación, los cambios del proyecto y la terminal en vivo.
+- **Rutinas**: lo que tus agentes hacen solos, cuándo toca y cómo fue.
+- **Ajustes**: computadoras, avisos, Face ID, sonidos.
 
-1. En Maquina de escritorio, abre **Ajustes → Conexiones → App móvil** y pulsa **Generar código QR**.
-2. En el iPhone, abre Maquina y pulsa **Escanear código QR**. También puedes copiar el enlace del ordenador y pegarlo en la app. Cada invitación caduca en cinco minutos y se usa una sola vez.
-3. Mantén Maquina abierta en la PC y conectada a internet. El iPhone puede estar en datos móviles u otra red Wi-Fi. Al generar el QR, Maquina comprueba que está en línea con el servicio de enlace de Iroh.
+Los pagos y las credenciales de la bóveda se aprueban en la computadora.
 
-La conexión por los relés públicos de Iroh está cifrada de extremo a extremo. El QR contiene la identidad criptográfica de la PC y el iPhone guarda su propia clave en el llavero. El emparejamiento sigue funcionando si cambia la dirección IP. Puedes desvincular un iPhone o desactivar todo el acceso en Ajustes. Si ya usabas la versión de red local, actualiza las dos apps y genera un QR nuevo.
+## Conectar
+
+1. La primera vez, la app pregunta cómo conectarse. **Desde cualquier lugar** funciona con cualquier Wi-Fi o datos móviles. **Solo por mi red privada** usa Tailscale en los dos equipos y no pasa por servidores de enlace.
+2. En la computadora, abre **Ajustes → Conexiones → App móvil**, pulsa **Generar código QR** y escanéalo. También puedes pegar el enlace. Cada código caduca en cinco minutos y se usa una sola vez.
+3. Deja Maquina abierta en la computadora. La forma de conectarse se cambia después en Ajustes, sin otro QR.
+
+Las dos formas van cifradas de extremo a extremo entre la clave de la computadora, que viaja en el QR, y la del iPhone, que se crea en él y se guarda en su llavero. En la conexión directa los equipos se hablan sin intermediarios cuando sus redes lo permiten; si no, un enlace público de Iroh reenvía paquetes que no puede leer. Los iPhone emparejados con una versión anterior deben escanear un QR nuevo.
 
 ## Descargas e instalación
 

@@ -1,0 +1,244 @@
+import SwiftUI
+import UIKit
+
+/// The look of the whole app: glass on a night violet.
+enum Theme {
+    static let background = Color(red: 0.027, green: 0.020, blue: 0.075)
+    static let accent = Color(red: 0.56, green: 0.49, blue: 1.0)
+    static let action = Color(red: 0.38, green: 0.31, blue: 0.86)
+    static let glass = Color(red: 0.42, green: 0.38, blue: 0.85).opacity(0.20)
+    static let glassStrong = Color(red: 0.46, green: 0.41, blue: 0.95).opacity(0.34)
+    static let line = Color.white.opacity(0.10)
+    static let good = Color(red: 0.32, green: 0.86, blue: 0.60)
+    static let warn = Color(red: 1.0, green: 0.70, blue: 0.35)
+    static let bad = Color(red: 1.0, green: 0.45, blue: 0.47)
+    static let tool = Color(red: 0.16, green: 0.55, blue: 0.50)
+}
+
+/// The night behind every screen, with a faint light at the top.
+struct Backdrop: View {
+    var body: some View {
+        ZStack {
+            Theme.background
+            RadialGradient(colors: [Theme.action.opacity(0.28), .clear], center: .init(x: 0.5, y: -0.08), startRadius: 0, endRadius: 420)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+extension View {
+    /// A glass surface: a soft tint with a hairline that catches the light.
+    func glass(_ radius: CGFloat = 22, tint: Color = Theme.glass) -> some View {
+        background(tint, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(
+                LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+    }
+
+    /// Lists and forms on the app's backdrop instead of the system's grey.
+    func nightList() -> some View {
+        scrollContentBackground(.hidden).background(Backdrop())
+    }
+
+    func nightRow() -> some View {
+        listRowBackground(Theme.glass).listRowSeparatorTint(Theme.line)
+    }
+}
+
+struct WideButtonStyle: ButtonStyle {
+    var tint: Color = Theme.action
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .glass(26, tint: tint)
+            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+struct PillButtonStyle: ButtonStyle {
+    var tint: Color = Theme.glassStrong
+    var color: Color = .white
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 38)
+            .glass(19, tint: tint)
+            .opacity(configuration.isPressed ? 0.65 : 1)
+    }
+}
+
+/// The label of a round glass button.
+struct RoundIcon: View {
+    let symbol: String
+    var size: CGFloat = 42
+    var tint: Color = Theme.glassStrong
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.41, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(tint, in: Circle())
+            .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
+            .contentShape(Circle())
+    }
+}
+
+struct StatusDot: View {
+    let color: Color
+    var pulsing = false
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var on = false
+
+    var body: some View {
+        Circle().fill(color).frame(width: 8, height: 8)
+            .overlay {
+                if pulsing && !still {
+                    Circle().stroke(color, lineWidth: 1.5)
+                        .scaleEffect(on ? 2.2 : 1).opacity(on ? 0 : 0.8)
+                        .onAppear { withAnimation(.easeOut(duration: 1.3).repeatForever(autoreverses: false)) { on = true } }
+                }
+            }
+    }
+}
+
+struct SearchField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField(prompt, text: $text)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                    .buttonStyle(.plain).accessibilityLabel("Borrar búsqueda")
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 46)
+        .glass(23)
+    }
+}
+
+/// A titled block of rows in a scrolling screen.
+struct GlassSection<Content: View>: View {
+    let title: String?
+    var footer: String?
+    @ViewBuilder let content: Content
+
+    init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.footer = footer
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if let title { Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).padding(.leading, 6) }
+            VStack(spacing: 0) { content }.glass()
+            if let footer { Text(footer).font(.footnote).foregroundStyle(.tertiary).padding(.horizontal, 6) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct RowLine: View {
+    var inset: CGFloat = 16
+    var body: some View { Rectangle().fill(Theme.line).frame(height: 0.7).padding(.leading, inset) }
+}
+
+/// An icon, a title with a detail, and something on the right.
+struct InfoRow<Trailing: View>: View {
+    let symbol: String
+    let title: String
+    var detail: String?
+    var tint: Color = Theme.accent
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(tint).frame(width: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(.primary)
+                if let detail, !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 8)
+            trailing.foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(minHeight: 54)
+        .contentShape(Rectangle())
+    }
+}
+
+extension InfoRow where Trailing == Image {
+    /// A row that leads somewhere.
+    init(symbol: String, title: String, detail: String? = nil, tint: Color = Theme.accent) {
+        self.init(symbol: symbol, title: title, detail: detail, tint: tint) { Image(systemName: "chevron.right") }
+    }
+}
+
+struct ProblemLabel: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Theme.warn)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .glass(16, tint: Theme.warn.opacity(0.12))
+    }
+}
+
+enum When {
+    /// "ahora", "18:58", "ayer" or "3 dic"
+    static func short(_ ms: Double, now: Date = Date()) -> String {
+        guard ms > 0 else { return "" }
+        let date = Date(timeIntervalSince1970: ms / 1000)
+        let calendar = Calendar.current
+        if abs(now.timeIntervalSince(date)) < 60 { return "ahora" }
+        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(date: .omitted, time: .shortened) }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "ayer" }
+        return date.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    static func long(_ ms: Double, now: Date = Date()) -> String {
+        guard ms > 0 else { return "" }
+        let date = Date(timeIntervalSince1970: ms / 1000)
+        let time = date.formatted(date: .omitted, time: .shortened)
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return "Hoy, \(time)" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Ayer, \(time)" }
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(date, inSameDayAs: tomorrow) { return "Mañana, \(time)" }
+        return "\(date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))), \(time)"
+    }
+
+    static func duration(_ ms: Double) -> String {
+        let seconds = max(1, Int(ms / 1000))
+        if seconds < 60 { return "\(seconds) s" }
+        if seconds < 3600 { return seconds % 60 == 0 ? "\(seconds / 60) min" : "\(seconds / 60) min \(seconds % 60) s" }
+        return "\(seconds / 3600) h \((seconds % 3600) / 60) min"
+    }
+}
+
+@MainActor
+enum Haptics {
+    static func tap() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func success() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    static func warning() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+}

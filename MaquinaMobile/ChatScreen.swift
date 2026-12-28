@@ -329,7 +329,7 @@ struct ChatScreen: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
                     .background(
-                        LinearGradient(colors: [.black.opacity(0), .black.opacity(0.85), .black], startPoint: .top, endPoint: .center)
+                        LinearGradient(colors: [Theme.background.opacity(0), Theme.background.opacity(0.85), Theme.background], startPoint: .top, endPoint: .center)
                             .ignoresSafeArea()
                     )
                 }
@@ -350,7 +350,8 @@ struct ChatScreen: View {
                 .transition(.move(edge: .trailing))
             }
         }
-        .background(Color.black)
+        .background(Backdrop())
+        .toolbar(.hidden, for: .tabBar)
         .contentShape(Rectangle())
         .simultaneousGesture(
             DragGesture(minimumDistance: 24)
@@ -696,8 +697,8 @@ private struct Composer: View {
         }
         .padding(6)
         .padding(.leading, 0)
-        .background(Color(white: 0.12), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.white.opacity(0.08)))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .glass(28)
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task { await attach(item) }

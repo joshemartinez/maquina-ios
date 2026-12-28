@@ -215,6 +215,7 @@ struct GitChangesView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
+        .nightList()
         .navigationTitle("Control de código")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load() }
@@ -360,6 +361,7 @@ struct FolderView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
+        .nightList()
         .navigationTitle(folder.isEmpty ? (listing?.root ?? "Archivos") : (folder.split(separator: "/").last.map(String.init) ?? folder))
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -458,6 +460,7 @@ struct ChecksView: View {
                 if let check = turn.check { CheckRow(check: check, turn: turn) }
             }
         }
+        .nightList()
         .navigationTitle("Checks")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await desk.refresh() }
@@ -541,6 +544,7 @@ struct TurnChangesView: View {
                 ContentUnavailableView("Este turno ya no está en la PC", systemImage: "clock.arrow.circlepath")
             }
         }
+        .nightList()
         .navigationTitle("Cambios del turno")
         .navigationBarTitleDisplayMode(.inline)
     }

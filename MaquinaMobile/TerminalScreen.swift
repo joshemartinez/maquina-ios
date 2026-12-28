@@ -556,6 +556,7 @@ private struct TerminalPaneView: View {
             composer
         }
         .background(Color(uiColor: TerminalHostView.background))
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { options }
         }

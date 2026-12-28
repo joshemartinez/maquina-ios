@@ -6,21 +6,42 @@ final class PairingCodeTests: XCTestCase {
     private let peer = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
     private let code = String(repeating: "A", count: 43)
 
-    private func link(relay: String = "https://use1-1.relay.n0.iroh.link./") -> String {
+    private func link(relay: String? = "https://use1-1.relay.n0.iroh.link./", net: String? = nil) -> String {
         var url = URLComponents(string: "maquina-mobile://pair")!
-        url.queryItems = [URLQueryItem(name: "v", value: "2"), URLQueryItem(name: "peer", value: peer),
-                          URLQueryItem(name: "relay", value: relay), URLQueryItem(name: "code", value: code)]
+        url.queryItems = [URLQueryItem(name: "v", value: "3"), URLQueryItem(name: "peer", value: peer)]
+            + (relay.map { [URLQueryItem(name: "relay", value: $0)] } ?? []) + (net.map { [URLQueryItem(name: "net", value: $0)] } ?? [])
+            + [URLQueryItem(name: "name", value: "PC+de+casa"), URLQueryItem(name: "code", value: code)]
         return url.string!
     }
 
-    func testParsesWorldwidePairingCodeAndUsesRelayOnlyAddress() throws {
+    func testParsesTheCodeAndLooksForTheComputerOnTheInternet() throws {
         let invite = try PairingCode(link())
         XCTAssertEqual(invite.computer.id, peer)
         XCTAssertEqual(invite.code, code)
-        let address = try invite.computer.address(usingRelayHint: true)
+        XCTAssertEqual(invite.name, "PC de casa")
+        XCTAssertFalse(invite.computer.offers(.privateNetwork))
+        let address = try invite.computer.address(.direct)
         XCTAssertEqual(address.relayUrl(), invite.computer.relay)
         XCTAssertTrue(address.directAddresses().isEmpty)
-        XCTAssertNil(try invite.computer.address(usingRelayHint: false).relayUrl())
+        XCTAssertNil(try invite.computer.address(.direct, usingRelayHint: false).relayUrl())
+    }
+
+    func testThePrivateNetworkUsesOnlyItsAddress() throws {
+        let computer = try PairingCode(link(net: "100.101.102.103:47618")).computer
+        let address = try computer.address(.privateNetwork)
+        XCTAssertNil(address.relayUrl())
+        XCTAssertEqual(address.directAddresses(), ["100.101.102.103:47618"])
+        XCTAssertFalse(try PairingCode(link(relay: nil, net: "100.101.102.103:47618")).computer.offers(.direct))
+        for net in ["192.168.1.4:47618", "100.128.0.1:47618", "100.101.102.103:0", "100.101.102.103", "evil.example:80", "100.101.102.103:1:2"] {
+            XCTAssertThrowsError(try PairingCode(link(net: net)))
+        }
+        XCTAssertThrowsError(try PairingCode(link(relay: nil)))
+    }
+
+    func testAMachineSurvivesBeingStored() throws {
+        let computer = try PairingCode(link(net: "100.101.102.103:47618")).computer
+        let machine = Machine(credential: Credential(computer: computer, token: code, identity: Data(count: 32), way: .privateNetwork), name: "Casa")
+        XCTAssertEqual(try JSONDecoder().decode([Machine].self, from: JSONEncoder().encode([machine])), [machine])
     }
 
     func testRejectsUnexpectedRelaysAndAmbiguousInvites() {
@@ -45,7 +66,7 @@ final class PairingCodeTests: XCTestCase {
             throw XCTSkip("Requires the isolated desktop relay test fixture")
         }
         let invite = try PairingCode(ticket)
-        let pending = MobileClient(Credential(computer: invite.computer, token: invite.code, identity: SecretKey.generate().toBytes()))
+        let pending = MobileClient(Credential(computer: invite.computer, token: invite.code, identity: SecretKey.generate().toBytes(), way: .direct))
         let reply: PairReply = try await pending.request("pair", body: PairRequest(name: "Relay smoke test"))
         let client = pending.paired(with: reply.token)
         let list: ProbeBots = try await client.request("bots")
@@ -57,7 +78,14 @@ final class PairingCodeTests: XCTestCase {
         let deadline = clock.now.advanced(by: .seconds(10))
         var approved = false
         while clock.now < deadline {
-            let chat: ProbeChat = try await client.request("chat", body: lane)
+            let board: Board = try await client.request("bots")
+        XCTAssertEqual(board.bots.first?.last?.text, "Permiso aceptado: true")
+        let page: AgentPage = try await client.request("chat", body: lane)
+        XCTAssertEqual(page.messages.last?.work?.steps, ["Read: example.txt"])
+        let _: Pulse = try await client.request("pulse", body: PulseRequest(session: nil, since: 0, wait: false))
+        let profile: AgentProfile = try await client.request("bot_profile", body: AgentRequest(agent: bot.id))
+        XCTAssertEqual(profile.name, "Bot de prueba remota")
+        let chat: ProbeChat = try await client.request("chat", body: lane)
             if let question = chat.requests.first, !approved {
                 let _: Acknowledgement = try await client.request("answer", body: ProbeAnswer(id: question.id))
                 approved = true

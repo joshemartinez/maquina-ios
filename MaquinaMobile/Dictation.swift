@@ -81,7 +81,7 @@ final class Dictation: ObservableObject {
         }
     }
 
-    private static func authorized() async -> Bool {
+    static func authorized() async -> Bool {
         let speech = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             SFSpeechRecognizer.requestAuthorization { status in done.resume(returning: status == .authorized) }
         }

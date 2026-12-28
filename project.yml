@@ -31,11 +31,20 @@ targets:
         NSCameraUsageDescription: Escanea el código QR que muestra Maquina en tu ordenador.
         NSMicrophoneUsageDescription: Dicta mensajes para tus agentes y bots.
         NSSpeechRecognitionUsageDescription: Convierte en texto lo que dictas para tus agentes y bots.
+        NSFaceIDUsageDescription: Protege tus conversaciones con Face ID.
+        NSLocalNetworkUsageDescription: Conecta directamente con tu computadora cuando están en la misma red.
+        BGTaskSchedulerPermittedIdentifiers: [dev.maquina.mobile.refresh]
+        UIBackgroundModes: [fetch]
+        CFBundleDevelopmentRegion: es
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.maquina.mobile.pair
+            CFBundleURLSchemes: [maquina-mobile]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UILaunchScreen: {}
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.maquina.mobile
-        MARKETING_VERSION: '1.4.0'
+        MARKETING_VERSION: '2.0.0'
         CURRENT_PROJECT_VERSION: '2'
         TARGETED_DEVICE_FAMILY: '1'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

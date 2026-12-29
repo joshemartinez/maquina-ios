@@ -179,8 +179,8 @@ enum AgentState {
     static func color(_ status: String?) -> Color {
         switch status {
         case "blocked": Theme.warn
-        case "done": .cyan
-        case "working": .mint
+        case "done": Theme.accent
+        case "working": Theme.good
         default: Theme.muted
         }
     }

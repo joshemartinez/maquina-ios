@@ -142,7 +142,7 @@ enum Markdown {
     }
 
     /// Bold, italics, inline code and links of one line, as attributed text.
-    static func inline(_ text: String) -> AttributedString {
+    static func inline(_ text: String, strong: Font? = .ui(.body, .heavy)) -> AttributedString {
         var options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         options.failurePolicy = .returnPartiallyParsedIfPossible
         guard var attributed = try? AttributedString(markdown: text, options: options) else { return AttributedString(text) }
@@ -151,6 +151,8 @@ enum Markdown {
             attributed[run.range].foregroundColor = Theme.text
         }
         for run in attributed.runs {
+            // the app's fonts have no bold face of their own for iOS to pick
+            if let strong, run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true { attributed[run.range].font = strong }
             if let intent = run.inlinePresentationIntent, intent.contains(.code) {
                 attributed[run.range].backgroundColor = Theme.raised
                 attributed[run.range].foregroundColor = Theme.accent
@@ -177,7 +179,7 @@ struct MarkdownView: View {
     private func view(for block: MarkdownBlock) -> some View {
         switch block {
         case let .heading(level, text):
-            Text(Markdown.inline(text))
+            Text(Markdown.inline(text, strong: nil))
                 .font(level <= 1 ? .ui(.title2, .strong) : level == 2 ? .ui(.title3, .strong) : .ui(.headline))
                 .padding(.top, 4)
         case let .paragraph(text):
@@ -207,7 +209,7 @@ struct MarkdownView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         GridRow {
                             ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                Text(Markdown.inline(cell))
+                                Text(Markdown.inline(cell, strong: .ui(.subheadline, .heavy)))
                                     .font(index == 0 ? .ui(.subheadline, .strong) : .ui(.subheadline))
                                     .frame(maxWidth: 260, alignment: .leading)
                             }

@@ -181,7 +181,12 @@ struct IconLabel: View {
         symbol = systemImage
     }
 
-    var body: some View { Label { Text(verbatim: text) } icon: { Icon(symbol) } }
+    var body: some View {
+        HStack(spacing: 7) {
+            Icon(symbol)
+            Text(verbatim: text)
+        }
+    }
 }
 
 /// The header of a block of a list.

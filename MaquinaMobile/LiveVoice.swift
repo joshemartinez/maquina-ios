@@ -208,7 +208,12 @@ struct LiveVoiceScreen: View {
             .padding(24)
         }
         .themed()
-        .onAppear { live.start() }
+        .onAppear {
+            #if DEBUG
+            if Demo.requested != nil { return }
+            #endif
+            live.start()
+        }
         .onDisappear { live.stop() }
     }
 }

@@ -38,6 +38,9 @@ struct Demo {
     @MainActor
     var screen: AnyView? {
         switch name {
+        case "terminal": AnyView(AppModel.shared.hubs.first.map { hub in
+                NavigationStack { TerminalScreen(desk: DeskModel(client: hub.client), route: TerminalRoute(tab: "a", pane: "1", terminal: true)) }
+            })
         case "look": AnyView(NavigationStack { LookView() })
         case "welcome": AnyView(OnboardingView(adding: false))
         case "way": AnyView(OnboardingView(adding: false, step: .way))
@@ -58,6 +61,7 @@ struct DemoWire: Wire {
     func exchange(_ request: Data) async throws -> Data {
         let action = try JSONDecoder().decode(Ask.self, from: request).action
         if action == "pulse" { try await Task.sleep(for: .seconds(1)) }
+        if action == "terminal_read", String(decoding: request, as: UTF8.self).contains(#""wait":true"#) { try await Task.sleep(for: .seconds(60)) }
         let now = Int(Date().timeIntervalSince1970 * 1000)
         let body = (Self.answers[action] ?? #"{"ok":true}"#).replacingOccurrences(of: "NOW", with: String(now)).replacingOccurrences(of: "BEFORE", with: String(now - 47_000))
         return Data(#"{"status":200,"body":\#(body)}"#.utf8)
@@ -95,6 +99,7 @@ struct DemoWire: Wire {
         {"id":"b","space":"s","name":"Pagos","icon":null,"parked":false,"active":false,"activePane":"2","panes":[{"id":"2","kind":"terminal","title":"Codex","cwd":"D:/web","agent":{"id":"codex","name":"Codex","status":"blocked","since":BEFORE},"shell":"running"}]},
         {"id":"c","space":"s","name":"Servidor","icon":null,"parked":false,"active":false,"activePane":"3","panes":[{"id":"3","kind":"terminal","title":"pnpm dev","cwd":"D:/web","agent":null,"shell":"running"}]}]}
         """,
+        "terminal_read": ##"{"data":"\u001b[35m~/web\u001b[0m \u001b[32mmain\u001b[0m $ pnpm test\r\n\r\n \u001b[1;32mPASS\u001b[0m  cart.test.ts\r\n \u001b[1;32mPASS\u001b[0m  login.test.ts\r\n \u001b[1;31mFAIL\u001b[0m  pay.test.ts\r\n   \u001b[33mExpected\u001b[0m 12.50  \u001b[36mReceived\u001b[0m 12.05\r\n\r\n \u001b[34mTests\u001b[0m 1 failed, 24 passed\r\n\u001b[35m~/web\u001b[0m $ ","end":300,"reset":true,"cols":52,"rows":24,"running":true}"##,
         "info": #"{"version":"0.1.0","features":["agents"]}"#,
     ]
 }

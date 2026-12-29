@@ -133,6 +133,7 @@ struct Draft: Identifiable {
         return try? Draft(name: "foto-\(Int(Date().timeIntervalSince1970)).jpg", data: data)
     }
 
+    @MainActor
     func upload(owner: String, id: String, with client: MobileClient) async throws -> SentFile {
         try await client.request("bot_upload", body: UploadRequest(owner: owner, id: id, name: name, data: data.base64EncodedString()), within: .seconds(60))
     }
@@ -662,7 +663,7 @@ struct AgentComposer: View {
     var onStop: () -> Void = {}
     var onVoice: (() -> Void)?
     /// Text, files and how to deliver it while the agent works; true when it was sent
-    let send: (String, [Draft], String) async -> Bool
+    let send: @MainActor (String, [Draft], String) async -> Bool
     @StateObject private var dictation = Dictation()
     @State private var draft = ""
     @State private var files: [Draft] = []

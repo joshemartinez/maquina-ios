@@ -202,7 +202,7 @@ struct RoutineList: View {
 private struct RoutineEditor: View {
     let hub: MachineHub
     let routine: AgentRoutine?
-    let saved: () async -> Void
+    let saved: @MainActor () async -> Void
     @State private var owner: String
     @State private var name: String
     @State private var instruction: String
@@ -217,7 +217,7 @@ private struct RoutineEditor: View {
     @State private var saving = false
     @Environment(\.dismiss) private var dismiss
 
-    init(hub: MachineHub, routine: AgentRoutine?, owner: String?, saved: @escaping () async -> Void) {
+    init(hub: MachineHub, routine: AgentRoutine?, owner: String?, saved: @escaping @MainActor () async -> Void) {
         self.hub = hub
         self.routine = routine
         self.saved = saved

@@ -304,6 +304,8 @@ final class AppModel {
     var viewing: Place?
     /// A pairing link that opened the app
     var incoming: String?
+    /// Coding agents of the terminal that wait for the user
+    var codeAttention = 0
     var isDemo = false
     @ObservationIgnored private var pending: (code: String, way: ConnectionWay, client: MobileClient)?
     @ObservationIgnored private var background = UIBackgroundTaskIdentifier.invalid

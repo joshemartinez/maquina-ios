@@ -106,7 +106,7 @@ private struct MachineView: View {
                     if let info { LabeledContent("Maquina", value: info.version) }
                     LabeledContent("Huella de seguridad") { Text(stride(from: 0, to: 16, by: 4).map { String(id.dropFirst($0).prefix(4)) }.joined(separator: " ")).fontDesign(.monospaced) }
                 } header: { Text("Conexión") } footer: {
-                    if case let .offline(reason) = hub?.link { Text(reason) }
+                    if case let .offline(reason)? = hub?.link { Text(reason) }
                 }
                 .nightRow()
                 Section {

@@ -60,7 +60,7 @@ struct RootView: View {
         } else {
             TabView(selection: $app.tab) {
                 AgentsHome().tabItem { Label("Agentes", systemImage: "sparkles") }.badge(app.requests.count).tag(AppTab.agents)
-                CodeTab().tabItem { Label("Código", systemImage: "terminal") }.tag(AppTab.code)
+                CodeTab().tabItem { Label("Código", systemImage: "terminal") }.badge(app.codeAttention).tag(AppTab.code)
                 RoutinesTab().tabItem { Label("Rutinas", systemImage: "clock.arrow.circlepath") }.tag(AppTab.routines)
                 SettingsView().tabItem { Label("Ajustes", systemImage: "gearshape") }.tag(AppTab.settings)
             }
@@ -74,14 +74,12 @@ struct RootView: View {
 /// The terminals and coding agents of one computer; with several, a menu chooses which.
 private struct CodeTab: View {
     @AppStorage("code.machine") private var chosen = ""
-    @State private var attention = 0
 
     var body: some View {
         let hubs = AppModel.shared.hubs
         if let hub = hubs.first(where: { $0.id == chosen }) ?? hubs.first {
-            TerminalsView(client: hub.client, machines: hubs.map { ($0.id, $0.name) }, machine: hub.id, choose: { chosen = $0 }) { attention = $0 }
+            TerminalsView(client: hub.client, machines: hubs.map { ($0.id, $0.name) }, machine: hub.id, choose: { chosen = $0 }) { AppModel.shared.codeAttention = $0 }
                 .id(hub.client.credential.token + hub.client.credential.way.rawValue)
-                .badge(attention)
         } else {
             ContentUnavailableView("Ninguna computadora activa", systemImage: "terminal").background(Backdrop())
         }

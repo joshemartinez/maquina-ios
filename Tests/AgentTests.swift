@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import MaquinaMobile
 
@@ -40,6 +41,26 @@ final class AgentTests: XCTestCase {
         XCTAssertEqual(board.bots.count, 3)
         let page: AgentPage = try await client.request("chat")
         XCTAssertEqual(page.messages.count, 3)
-        let _: AgentProfile = try await client.request("bot_profile")
+        let profile: AgentProfile = try await client.request("bot_profile")
+        XCTAssertEqual(profile.avatar?.id, "cat")
+        XCTAssertEqual(profile.folders.first, #"D:\Proyectos\web"#)
+        let catalog: LookCatalog = try await client.request("bot_looks")
+        XCTAssertNotNil(catalog.groups.first?.looks.first.flatMap { Data(base64Encoded: $0.data) }.flatMap(UIImage.init(data:)))
+        let folders: FolderPage = try await client.request("folders")
+        XCTAssertEqual(folders.folders.first?.kind, "project")
+    }
+
+    func testAChangeSendsOnlyWhatChanged() throws {
+        let json = { (change: ProfileChange) in String(decoding: try JSONEncoder().encode(change), as: UTF8.self) }
+        XCTAssertTrue(try json(ProfileChange(id: "a", folders: [])).contains(#""folders":[]"#))
+        XCTAssertFalse(try json(ProfileChange(id: "a", folders: [])).contains("avatar"))
+        XCTAssertTrue(try json(ProfileChange(id: "a", avatar: BotLook.absent)).contains(#""id":"""#))
+    }
+
+    func testFolderNamesAndColours() {
+        XCTAssertEqual(FolderName.of(#"D:\Proyectos\web"#), "web")
+        XCTAssertEqual(FolderName.of("/home/ana/web/"), "web")
+        XCTAssertEqual(FolderName.summary(["/a/web", "/a/docs"]), "web y 1 más")
+        XCTAssertEqual(Color(hex: "#ec3f3f").hex, "#ec3f3f")
     }
 }

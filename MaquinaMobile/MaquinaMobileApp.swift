@@ -59,8 +59,8 @@ struct RootView: View {
             OnboardingView(adding: false, link: app.incoming) { app.incoming = nil; welcoming = app.machines.isEmpty }.id(app.incoming)
         } else {
             TabView(selection: $app.tab) {
-                AgentsHome().tabItem { Label("Agentes", systemImage: "sparkles") }.badge(app.requests.count).tag(AppTab.agents)
                 CodeTab().tabItem { Label("Código", systemImage: "terminal") }.badge(app.codeAttention).tag(AppTab.code)
+                AgentsHome().tabItem { Label("Agentes", systemImage: "sparkles") }.badge(app.requests.count).tag(AppTab.agents)
                 RoutinesTab().tabItem { Label("Rutinas", systemImage: "clock.arrow.circlepath") }.tag(AppTab.routines)
                 SettingsView().tabItem { Label("Ajustes", systemImage: "gearshape") }.tag(AppTab.settings)
             }

@@ -289,7 +289,7 @@ enum Place: Hashable {
     case agent(machine: String, id: String)
 }
 
-enum AppTab: String { case agents, code, routines, settings }
+enum AppTab: String { case code, agents, routines, settings }
 
 @MainActor
 @Observable

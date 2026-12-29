@@ -13,6 +13,9 @@ struct AgentProfile: Decodable, Sendable {
     var permission: String
     let paused: Bool
     let folders: [String]
+    var avatar: BotLook?
+    /// Missing on a computer whose Maquina cannot change looks and folders from here
+    var looks: Bool?
 }
 
 struct ProfileChange: Encodable, Sendable {
@@ -26,6 +29,8 @@ struct ProfileChange: Encodable, Sendable {
     var effort: String?
     var permission: String?
     var paused: Bool?
+    var avatar: BotLook?
+    var folders: [String]?
 }
 
 struct CreatedReply: Decodable, Sendable { let id: String }
@@ -92,6 +97,8 @@ struct AgentDetailView: View {
     @State private var problem: String?
     @State private var picksModel = false
     @State private var editing = false
+    @State private var dressing = false
+    @State private var placing = false
     @State private var deleting = false
     @Environment(\.dismiss) private var dismiss
 
@@ -101,7 +108,12 @@ struct AgentDetailView: View {
         ScrollView {
             VStack(spacing: 24) {
                 VStack(spacing: 10) {
-                    AgentPicture(hub: hub, agent: agent, size: 108)
+                    Button { dressing = true } label: {
+                        AgentPicture(hub: hub, agent: agent, size: 108)
+                            .overlay(alignment: .bottomTrailing) { if profile?.looks == true { RoundIcon(symbol: "paintbrush.pointed.fill", size: 34, tint: Theme.action) } }
+                    }
+                    .disabled(profile?.looks != true)
+                    .accessibilityLabel("Cambiar aspecto")
                     Text(bot?.name ?? "Agente").font(.title.bold())
                     if let role = bot?.role, !role.isEmpty { Text(role).foregroundStyle(.secondary).multilineTextAlignment(.center) }
                     HStack(spacing: 7) {
@@ -118,7 +130,7 @@ struct AgentDetailView: View {
                 .buttonStyle(PillButtonStyle())
                 if let problem { ProblemLabel(problem) }
                 if let profile {
-                    GlassSection("Cómo trabaja") {
+                    GlassSection("Cómo trabaja", footer: profile.looks == true ? nil : "Para cambiar su aspecto y sus carpetas desde aquí, actualiza Maquina en la computadora.") {
                         Button { picksModel = true } label: { InfoRow(symbol: "cpu", title: "Modelo", detail: modelLabel(profile)) }
                         RowLine(inset: 56)
                         Menu {
@@ -128,6 +140,14 @@ struct AgentDetailView: View {
                         } label: { InfoRow(symbol: "hand.raised", title: "Permisos", detail: Permission.label(profile.permission)) }
                         RowLine(inset: 56)
                         Button { editing = true } label: { InfoRow(symbol: "text.quote", title: "Nombre e instrucciones", detail: profile.description) }
+                        if profile.looks == true {
+                            RowLine(inset: 56)
+                            Button { dressing = true } label: { InfoRow(symbol: "paintbrush", title: "Aspecto", detail: "Bot, colores y acabado") }
+                            if profile.connection != "api" {
+                                RowLine(inset: 56)
+                                Button { placing = true } label: { InfoRow(symbol: "folder", title: "Carpetas de trabajo", detail: FolderName.summary(profile.folders)) }
+                            }
+                        }
                     }
                     GlassSection("Lo que sabe y usa") {
                         NavigationLink { MemoryView(hub: hub, agent: agent) } label: { InfoRow(symbol: "brain", title: "Memoria") }
@@ -151,6 +171,16 @@ struct AgentDetailView: View {
         .task(id: hub.tick) { await load() }
         .sheet(isPresented: $picksModel) { ModelPicker(hub: hub, agent: agent) }
         .sheet(isPresented: $editing) { if let profile { EditAgentView(hub: hub, profile: profile) } }
+        .sheet(isPresented: $dressing) {
+            LookEditor(hub: hub, look: profile?.avatar) { look, _ in
+                try await hub.act("bot_save", ProfileChange(id: agent, avatar: look ?? BotLook.absent))
+            }
+        }
+        .sheet(isPresented: $placing) {
+            FoldersEditor(hub: hub, folders: profile?.folders ?? []) { folders in
+                try await hub.act("bot_save", ProfileChange(id: agent, folders: folders))
+            }
+        }
         .confirmationDialog("¿Eliminar a \(bot?.name ?? "este agente")?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Eliminar", role: .destructive) {
                 Task {
@@ -442,6 +472,13 @@ struct NewAgentView: View {
     @State private var name = ""
     @State private var role = ""
     @State private var instructions = ""
+    @State private var look: BotLook?
+    @State private var picture: UIImage?
+    @State private var folders: [String] = []
+    /// Whether that computer takes looks and folders from the phone
+    @State private var dresses = false
+    @State private var dressing = false
+    @State private var placing = false
     @State private var problem: String?
     @State private var saving = false
     @Environment(\.dismiss) private var dismiss
@@ -453,9 +490,51 @@ struct NewAgentView: View {
                 Section("¿Cómo se llama?") { TextField("Nora", text: $name) }.nightRow()
                 Section("¿A qué se dedica?") { TextField("Revisa mis correos y prepara respuestas", text: $role) }.nightRow()
                 Section("Instrucciones (opcional)") { TextField("Tono, límites, qué debe hacer primero…", text: $instructions, axis: .vertical).lineLimit(4...14) }.nightRow()
+                if dresses {
+                    Section {
+                        Button { dressing = true } label: {
+                            HStack(spacing: 14) {
+                                Group {
+                                    if let picture { Image(uiImage: picture).resizable().scaledToFit() } else { Image(systemName: "paintbrush").foregroundStyle(Theme.accent) }
+                                }
+                                .frame(width: 34, height: 34)
+                                Text("Aspecto").foregroundStyle(.primary)
+                                Spacer()
+                                Text(look == nil ? "Elegir" : "Cambiar").foregroundStyle(.secondary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        Button { placing = true } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "folder").foregroundStyle(Theme.accent).frame(width: 34, height: 34)
+                                Text("Carpetas de trabajo").foregroundStyle(.primary)
+                                Spacer()
+                                Text(folders.isEmpty ? "Elegir" : FolderName.summary(folders)).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .nightRow()
+                }
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             }
             .nightList()
+            .task(id: machine) {
+                (look, picture, folders, dresses) = (nil, nil, [], false)
+                let info: ComputerInfo? = try? await AppModel.shared.hub(machine)?.client.request("info")
+                if !Task.isCancelled { dresses = info?.features.contains("looks") == true }
+            }
+            .sheet(isPresented: $dressing) {
+                if let hub = AppModel.shared.hub(machine) {
+                    LookEditor(hub: hub, look: look) { chosen, image in (look, picture) = (chosen, image) }
+                }
+            }
+            .sheet(isPresented: $placing) {
+                if let hub = AppModel.shared.hub(machine) {
+                    FoldersEditor(hub: hub, folders: folders) { folders = $0 }
+                }
+            }
             .navigationTitle("Nuevo agente")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -472,7 +551,7 @@ struct NewAgentView: View {
         Task {
             defer { saving = false }
             do {
-                let created: CreatedReply = try await hub.client.request("bot_save", body: ProfileChange(name: name, title: role, instructions: instructions))
+                let created: CreatedReply = try await hub.client.request("bot_save", body: ProfileChange(name: name, title: role, instructions: instructions, avatar: look, folders: folders.isEmpty ? nil : folders))
                 try? await hub.refresh()
                 dismiss()
                 AppModel.shared.open(.chat(machine: hub.id, agent: created.id, thread: ""))

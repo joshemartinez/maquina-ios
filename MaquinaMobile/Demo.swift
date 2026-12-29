@@ -40,6 +40,10 @@ struct Demo {
         case "tailscale": AnyView(OnboardingView(adding: false, step: .tailscale))
         case "scan": AnyView(OnboardingView(adding: false, step: .scan))
         case "voice": AnyView(AppModel.shared.hubs.first.map { LiveVoiceScreen(chat: AgentChatModel(hub: $0, agent: "nora", thread: "")) })
+        case "look": AnyView(AppModel.shared.hubs.first.map { LookEditor(hub: $0, look: BotLook(id: "cat", color: "#fcb900", eyeColor: "#151515")) { _, _ in } })
+        case "folders": AnyView(AppModel.shared.hubs.first.map { FoldersEditor(hub: $0, folders: ["D:\\Proyectos\\web", "D:\\Notas"]) { _ in } })
+        case "browse": AnyView(AppModel.shared.hubs.first.map { FolderBrowser(hub: $0) { _ in } })
+        case "new": AnyView(NewAgentView())
         default: nil
         }
     }
@@ -81,14 +85,17 @@ struct DemoWire: Wire {
         "group": """
         {"messages":[{"id":"1","from":"user","kind":"message","text":"¿Qué falta para lanzar?","at":BEFORE,"files":[]},{"id":"2","from":"nora","kind":"message","text":"Las notas de la versión están listas.","at":BEFORE,"files":[]}],"working":["leo"],"routing":false,"members":["nora","leo"]}
         """,
-        "bot_profile": #"{"id":"nora","name":"Nora","title":"Investiga y resume","description":"Busca, contrasta y explica","instructions":"Sé breve","connection":"cli","engine":"claude","model":"default","effort":"default","permission":"ask","paused":false,"folders":[]}"#,
+        "bot_profile": ##"{"id":"nora","name":"Nora","title":"Investiga y resume","description":"Busca, contrasta y explica","instructions":"Sé breve","connection":"cli","engine":"claude","model":"default","effort":"default","permission":"ask","paused":false,"folders":["D:\\Proyectos\\web","D:\\Notas"],"looks":true,"avatar":{"kind":"oba","id":"cat","color":"#fcb900","eyeColor":"#151515"}}"##,
         "routines": """
         {"routines":[{"id":"1","ownerKind":"agent","owner":"iris","name":"Correo de la mañana","instruction":"Resume los correos nuevos y dime cuáles debo responder.","schedule":{"kind":"daily","time":"08:00","days":[0,1,2,3,4]},"runIn":"chat","paused":false,"nextRun":NOW,"runs":[{"id":"1","status":"succeeded","summary":"Dos correos por responder","error":null,"thread":"","at":BEFORE}]}]}
         """,
         "terminals": """
         {"spaces":[{"id":"s","name":"Web","root":null,"active":true}],"agents":[],"tabs":[]}
         """,
-        "info": #"{"version":"0.1.0","features":["agents"]}"#,
+        "info": #"{"version":"0.1.0","features":["agents","looks"]}"#,
+        "bot_looks": DemoLooks.catalog,
+        "bot_look": DemoLooks.picture,
+        "folders": #"{"path":"","truncated":false,"folders":[{"name":"Web","path":"D:\\Proyectos\\web","kind":"project"},{"name":"Tu carpeta personal","path":"C:\\Usuarios\\ana","kind":"home"},{"name":"Disco (C:)","path":"C:\\","kind":"drive"},{"name":"Disco (D:)","path":"D:\\","kind":"drive"}]}"#,
     ]
 }
 #endif

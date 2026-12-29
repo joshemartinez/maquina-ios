@@ -15,10 +15,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(spacing: 24) {
                     MachineRows()
-                    PanelSection("Interfaz") {
-                        NavigationLink { LookView() } label: { InfoRow(symbol: "paintpalette", title: "Apariencia", detail: "\(Look.shared.palette.name) · \(Look.shared.isTUI ? "TUI" : "Moderna")") }
-                    }
-                    PanelSection("Avisos y privacidad") {
+                    GlassSection("Avisos y privacidad") {
                         NavigationLink { NoticesView() } label: { InfoRow(symbol: "bell.badge", title: "Avisos", detail: "Respuestas, permisos y grupos") }
                         RowLine(inset: 56)
                         InfoRow(symbol: "faceid", title: "Pedir Face ID", detail: "Al abrir la app") {
@@ -28,18 +25,17 @@ struct SettingsView: View {
                             .labelsHidden()
                         }
                     }
-                    PanelSection("Código", footer: "Mirar una terminal desde el iPhone nunca cambia su tamaño en la computadora.") {
+                    GlassSection("Código", footer: "Mirar una terminal desde el iPhone nunca cambia su tamaño en la computadora.") {
                         InfoRow(symbol: "textformat.size", title: "Texto de la terminal", detail: "\(Int(fontSize)) pt") { Stepper("Tamaño", value: $fontSize, in: 7...24).labelsHidden() }
                         RowLine(inset: 56)
-                        NavigationLink { Form { SoundSettingsSection().pageRow() }.pageList().navigationTitle("Sonidos") } label: { InfoRow(symbol: "speaker.wave.2", title: "Sonidos", detail: "Teclado, toques y tarea terminada") }
+                        NavigationLink { Form { SoundSettingsSection().nightRow() }.nightList().navigationTitle("Sonidos") } label: { InfoRow(symbol: "speaker.wave.2", title: "Sonidos", detail: "Teclado, toques y tarea terminada") }
                     }
-                    Text("Maquina \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · cifrado de extremo a extremo").font(.ui(.footnote)).foregroundStyle(Theme.faint)
+                    Text("Maquina \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · cifrado de extremo a extremo").font(.footnote).foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.plain)
                 .padding(18)
             }
             .background(Backdrop())
-            .mainBar()
             .navigationTitle("Ajustes")
         }
     }
@@ -64,11 +60,11 @@ private struct MachineRows: View {
     var body: some View {
         let app = AppModel.shared
         VStack(spacing: 12) {
-            PanelSection("Tus computadoras", footer: "Los agentes de las que estén activas aparecen juntos.") {
+            GlassSection("Tus computadoras", footer: "Los agentes de las que estén activas aparecen juntos.") {
                 ForEach(app.machines) { machine in
                     let hub = app.hub(machine.id)
                     NavigationLink { MachineView(id: machine.id) } label: {
-                        InfoRow(symbol: "desktopcomputer", title: machine.name, detail: hub?.linkLabel ?? "Apagada aquí", tint: hub?.linkColor ?? Theme.muted) {
+                        InfoRow(symbol: "desktopcomputer", title: machine.name, detail: hub?.linkLabel ?? "Apagada aquí", tint: hub?.linkColor ?? .secondary) {
                             Toggle(machine.name, isOn: Binding(get: { machine.enabled }, set: { value in
                                 do { try app.update(machine.id) { $0.enabled = value } } catch { problem = readableError(error) }
                             }))
@@ -100,29 +96,29 @@ private struct MachineView: View {
         let hub = AppModel.shared.hub(id)
         Form {
             if let machine {
-                Section(titled: "Nombre") { TextField("Nombre", text: $name).onSubmit(rename) }.pageRow()
+                Section("Nombre") { TextField("Nombre", text: $name).onSubmit(rename) }.nightRow()
                 Section {
-                    LabeledContent("Estado") { HStack { StatusDot(color: hub?.linkColor ?? Theme.muted); Text(hub?.linkLabel ?? "Apagada aquí") } }
+                    LabeledContent("Estado") { HStack { StatusDot(color: hub?.linkColor ?? .secondary); Text(hub?.linkLabel ?? "Apagada aquí") } }
                     if let path = hub?.path {
                         LabeledContent("Ruta", value: path.isDirect ? "Directa entre los dos equipos" : "Por un enlace cifrado")
                         if path.milliseconds > 0 { LabeledContent("Respuesta", value: "\(path.milliseconds) ms") }
                     }
                     if let info { LabeledContent("Maquina", value: info.version) }
-                    LabeledContent("Huella de seguridad") { Text(stride(from: 0, to: 16, by: 4).map { String(id.dropFirst($0).prefix(4)) }.joined(separator: " ")).font(.ui(.footnote, mono: true)) }
+                    LabeledContent("Huella de seguridad") { Text(stride(from: 0, to: 16, by: 4).map { String(id.dropFirst($0).prefix(4)) }.joined(separator: " ")).fontDesign(.monospaced) }
                 } header: { Text("Conexión") } footer: {
                     if case let .offline(reason)? = hub?.link { Text(reason) }
                 }
-                .pageRow()
+                .nightRow()
                 Section {
                     ForEach(ConnectionWay.allCases, id: \.self) { way in
                         Button { change(way) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(way == .direct ? "Desde cualquier lugar" : "Solo por mi red privada").foregroundStyle(Theme.text)
-                                    Text(way == .direct ? "Wi‑Fi o datos, sin nada más" : "Con Tailscale en los dos equipos").font(.ui(.footnote)).foregroundStyle(Theme.muted)
+                                    Text(way == .direct ? "Desde cualquier lugar" : "Solo por mi red privada").foregroundStyle(.primary)
+                                    Text(way == .direct ? "Wi‑Fi o datos, sin nada más" : "Con Tailscale en los dos equipos").font(.footnote).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                if machine.credential.way == way { Icon("checkmark").foregroundStyle(Theme.accent) }
+                                if machine.credential.way == way { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
                             }
                             .contentShape(Rectangle())
                         }
@@ -132,12 +128,12 @@ private struct MachineView: View {
                 } header: { Text("Cómo conectarse") } footer: {
                     if !machine.credential.computer.offers(.privateNetwork) { Text("Para usar la red privada, abre Tailscale en la computadora, genera otro QR y añádela de nuevo.") }
                 }
-                .pageRow()
+                .nightRow()
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
-                Section { Button("Desvincular este iPhone", systemImage: "link.badge.minus", role: .destructive) { removing = true }.disabled(busy) }.pageRow()
+                Section { Button("Desvincular este iPhone", systemImage: "link.badge.minus", role: .destructive) { removing = true }.disabled(busy) }.nightRow()
             }
         }
-        .pageList()
+        .nightList()
         .navigationTitle(machine?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { name = machine?.name ?? "" }
@@ -178,13 +174,13 @@ private struct NoticesView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                PanelSection(footer: "Llegan al momento mientras la app está abierta y poco después de salir. Con la app cerrada, iOS decide cuándo revisa si hay novedades.") {
+                GlassSection(footer: "Llegan al momento mientras la app está abierta y poco después de salir. Con la app cerrada, iOS decide cuándo revisa si hay novedades.") {
                     InfoRow(symbol: status == .authorized ? "bell.fill" : "bell.slash", title: status == .authorized ? "Avisos activados" : "Avisos desactivados",
                             tint: status == .authorized ? Theme.good : Theme.warn) {
-                        if status != .authorized { Button("Activar", action: enable).buttonStyle(PillButtonStyle(kind: .primary)) }
+                        if status != .authorized { Button("Activar", action: enable).buttonStyle(PillButtonStyle(tint: Theme.action)) }
                     }
                 }
-                PanelSection("Avisarme de") {
+                GlassSection("Avisarme de") {
                     toggle("bubble.left.fill", "Respuestas", "Cuando un agente termina", $replies)
                     RowLine(inset: 56)
                     toggle("hand.raised.fill", "Permisos y preguntas", "Puedes responder desde el aviso", $requests)
@@ -193,8 +189,8 @@ private struct NoticesView: View {
                     RowLine(inset: 56)
                     toggle("exclamationmark.triangle.fill", "Errores", "Cuando algo no se pudo terminar", $errors)
                 }
-                PanelSection { toggle("text.bubble", "Mostrar el contenido", "También en la pantalla bloqueada", $previews) }
-                Button("Enviar un aviso de prueba") { Notices.shared.sendTest() }.buttonStyle(WideButtonStyle(kind: .plain)).disabled(status != .authorized)
+                GlassSection { toggle("text.bubble", "Mostrar el contenido", "También en la pantalla bloqueada", $previews) }
+                Button("Enviar un aviso de prueba") { Notices.shared.sendTest() }.buttonStyle(WideButtonStyle(tint: Theme.glassStrong)).disabled(status != .authorized)
             }
             .padding(18)
         }

@@ -24,7 +24,7 @@ struct AgentIcon: View {
                 .scaledToFit()
                 .frame(width: size, height: size)
         } else {
-            Icon(agent == nil ? "terminal" : "sparkles")
+            Image(systemName: agent == nil ? "terminal" : "sparkles")
                 .font(.system(size: size * 0.85, weight: .semibold))
                 .frame(width: size, height: size)
         }
@@ -370,9 +370,9 @@ struct ChatScreen: View {
                     withAnimation(.snappy) { panelOpen.toggle() }
                 } label: {
                     Text("\(max(1, siblings.count))")
-                        .font(.ui(size: 13, .heavy))
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
                         .frame(width: 24, height: 24)
-                        .overlay(Theme.shape(7).stroke(Theme.text, lineWidth: 1.6))
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(.primary, lineWidth: 1.8))
                 }
                 .accessibilityLabel("Pestañas y proyecto")
             }
@@ -396,12 +396,12 @@ struct ChatScreen: View {
             AgentIcon(agent: pane?.agent?.id, size: 18)
             VStack(spacing: 0) {
                 Text(chat.title ?? tab?.name ?? agentName)
-                    .font(.ui(.headline))
+                    .font(.headline)
                     .lineLimit(1)
                 if let branch = project.git?.branch, !branch.isEmpty {
-                    Text(branch).font(.ui(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(branch).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 } else if let folder = pane?.folder, !folder.isEmpty {
-                    Text(folder).font(.ui(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text(folder).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }
@@ -424,7 +424,7 @@ struct ChatScreen: View {
             }
             Button("Cerrar pestaña", systemImage: "xmark", role: .destructive) { closing = true }
         } label: {
-            Icon("ellipsis").font(.system(size: 16, weight: .semibold)).frame(width: 28, height: 28)
+            Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold)).frame(width: 28, height: 28)
         }
         .accessibilityLabel("Más opciones")
     }
@@ -433,17 +433,17 @@ struct ChatScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 22) {
                 if let problem = chat.problem {
-                    IconLabel(problem, systemImage: chat.gone ? "xmark.octagon" : "wifi.exclamationmark")
-                        .font(.ui(.callout)).foregroundStyle(Theme.warn)
+                    Label(problem, systemImage: chat.gone ? "xmark.octagon" : "wifi.exclamationmark")
+                        .font(.callout).foregroundStyle(.orange)
                 }
                 if chat.olderHidden {
                     Text("Se muestran los mensajes más recientes.")
-                        .font(.ui(.footnote)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+                        .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 }
                 if !chat.loaded {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                 } else if chat.blocks.isEmpty, chat.outgoing.isEmpty {
-                    Blank("Escribe a \(agentName)", systemImage: "bubble.left.and.text.bubble.right",
+                    ContentUnavailableView("Escribe a \(agentName)", systemImage: "bubble.left.and.text.bubble.right",
                                            description: Text("La conversación aparece aquí en cuanto empieza en la PC o desde el iPhone."))
                         .padding(.top, 40)
                 }
@@ -453,7 +453,7 @@ struct ChatScreen: View {
                     case let .user(_, event):
                         UserBubble(text: event.text)
                     case let .note(_, event):
-                        Text(event.text).font(.ui(.footnote)).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+                        Text(event.text).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     case let .reply(id, parts, _, _):
                         ReplyView(parts: parts, turn: turns[id]) { turn in
                             path.append(ProjectRoute.turn(tab: route.tab, pane: route.pane, turn: turn.id))
@@ -505,7 +505,7 @@ private struct UserBubble: View {
                 .textSelection(.enabled)
                 .padding(.horizontal, 15)
                 .padding(.vertical, 10)
-                .background(Theme.line, in: Theme.shape(16))
+                .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 20))
         }
     }
 }
@@ -516,8 +516,8 @@ private struct WorkingRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle().fill(Theme.good).frame(width: 8, height: 8).opacity(pulse ? 0.25 : 1)
-            Text("\(agent) está trabajando…").font(.ui(.subheadline)).foregroundStyle(Theme.muted)
+            Circle().fill(.secondary).frame(width: 8, height: 8).opacity(pulse ? 0.25 : 1)
+            Text("\(agent) está trabajando…").font(.subheadline).foregroundStyle(.secondary)
         }
         .onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever()) { pulse = true } }
     }
@@ -549,7 +549,7 @@ private struct ReplyView: View {
                         copied = true
                         Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                     } label: {
-                        Icon(copied ? "checkmark" : "square.on.square")
+                        Image(systemName: copied ? "checkmark" : "square.on.square")
                     }
                     .accessibilityLabel("Copiar respuesta")
                     Menu {
@@ -557,12 +557,12 @@ private struct ReplyView: View {
                         ShareLink(item: plainText) { Label("Compartir", systemImage: "square.and.arrow.up") }
                         Button("Ver en la terminal", systemImage: "terminal", action: onTerminal)
                     } label: {
-                        Icon("ellipsis").frame(height: 20)
+                        Image(systemName: "ellipsis").frame(height: 20)
                     }
                     .accessibilityLabel("Más acciones")
                 }
                 .font(.system(size: 16))
-                .foregroundStyle(Theme.muted)
+                .foregroundStyle(.secondary)
                 .buttonStyle(.plain)
             }
             if let turn {
@@ -571,13 +571,13 @@ private struct ReplyView: View {
                     Button { onTurn(turn) } label: {
                         HStack(spacing: 6) {
                             Text(turn.changedFiles == 1 ? "1 archivo modificado" : "\(turn.changedFiles) archivos modificados")
-                                .foregroundStyle(Theme.muted)
-                            Text("+\(turn.added)").foregroundStyle(Theme.good)
-                            Text("−\(turn.removed)").foregroundStyle(Theme.bad)
+                                .foregroundStyle(.secondary)
+                            Text("+\(turn.added)").foregroundStyle(.green)
+                            Text("−\(turn.removed)").foregroundStyle(.red)
                             Spacer()
-                            Icon("chevron.right").font(.ui(.footnote, .strong)).foregroundStyle(Theme.faint)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                         }
-                        .font(.ui(.subheadline, .medium))
+                        .font(.subheadline.weight(.medium))
                         .padding(.vertical, 12)
                         .contentShape(Rectangle())
                     }
@@ -601,22 +601,22 @@ private struct ActivityRow: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(Self.summary(events)).lineLimit(2)
-                    Icon("chevron.right")
-                        .font(.ui(.caption2, .heavy))
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.bold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
-                .font(.ui(.subheadline))
-                .foregroundStyle(Theme.muted)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             if expanded {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(events.enumerated()), id: \.offset) { _, event in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Icon(Self.symbol(event.tool)).font(.ui(.caption)).foregroundStyle(Theme.faint).frame(width: 16)
+                            Image(systemName: Self.symbol(event.tool)).font(.caption).foregroundStyle(.tertiary).frame(width: 16)
                             Text(event.text.isEmpty ? Self.verb(event.tool) : event.text)
-                                .font(.ui(.footnote, mono: event.tool == "command"))
-                                .foregroundStyle(Theme.muted)
+                                .font(.system(size: 13, design: event.tool == "command" ? .monospaced : .default))
+                                .foregroundStyle(.secondary)
                                 .lineLimit(3)
                         }
                     }
@@ -679,7 +679,11 @@ private struct Composer: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
             PhotosPicker(selection: $photo, matching: .images) {
-                IconTile(symbol: "plus").opacity(uploading ? 0.25 : 1).overlay { if uploading { ProgressView() } }
+                ZStack {
+                    Circle().fill(Color.white.opacity(0.10))
+                    if uploading { ProgressView() } else { Image(systemName: "plus").font(.system(size: 20, weight: .medium)) }
+                }
+                .frame(width: 42, height: 42)
             }
             .buttonStyle(.plain)
             .disabled(uploading || chat.gone)
@@ -693,7 +697,8 @@ private struct Composer: View {
         }
         .padding(6)
         .padding(.leading, 0)
-        .panel(16)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .glass(28)
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task { await attach(item) }
@@ -707,14 +712,22 @@ private struct Composer: View {
     private var trailing: some View {
         if hasText {
             Button(action: send) {
-                IconTile(symbol: "arrow.up", kind: .primary)
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 42, height: 42)
+                    .background(Circle().fill(.white))
             }
             .buttonStyle(.plain)
             .disabled(chat.gone)
             .accessibilityLabel("Enviar")
         } else if chat.working && !dictation.listening {
             Button { chat.key("\u{1b}") } label: {
-                IconTile(symbol: "stop.fill")
+                Image(systemName: "stop.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 42, height: 42)
+                    .background(Circle().fill(.white))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Interrumpir al agente")
@@ -722,7 +735,11 @@ private struct Composer: View {
             Button {
                 if dictation.listening { dictation.stop() } else { dictation.start(after: draft) }
             } label: {
-                IconTile(symbol: dictation.listening ? "waveform" : "mic", kind: dictation.listening ? .primary : .plain)
+                Image(systemName: dictation.listening ? "waveform" : "mic")
+                    .font(.system(size: 19, weight: .medium))
+                    .symbolEffect(.variableColor.iterative, isActive: dictation.listening)
+                    .frame(width: 42, height: 42)
+                    .background(Circle().fill(Color.white.opacity(dictation.listening ? 0.22 : 0.10)))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(dictation.listening ? "Dejar de dictar" : "Dictar")
@@ -777,14 +794,14 @@ private struct AnswerCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            IconLabel("\(agent) necesita tu respuesta", systemImage: "bell.badge.fill")
-                .font(.ui(.subheadline, .strong))
-                .foregroundStyle(Theme.warn)
+            Label("\(agent) necesita tu respuesta", systemImage: "bell.badge.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.orange)
             if !lines.isEmpty {
                 ScrollView {
                     Text(lines.joined(separator: "\n"))
-                        .font(.ui(.caption, mono: true))
-                        .foregroundStyle(Theme.text.opacity(0.85))
+                        .font(.system(size: 12, design: .monospaced))
+                        .foregroundStyle(.primary.opacity(0.85))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 170)
@@ -804,7 +821,8 @@ private struct AnswerCard: View {
             }
         }
         .padding(12)
-        .panel(12, fill: Theme.warn.opacity(0.09), line: Theme.warn.opacity(0.35))
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.orange.opacity(0.35)))
         .onAppear { screen.start() }
         .onDisappear { screen.stop() }
     }
@@ -812,10 +830,10 @@ private struct AnswerCard: View {
     private func answer(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.ui(.callout, .strong))
+                .font(.callout.weight(.semibold))
                 .padding(.horizontal, 13)
                 .frame(minWidth: 40, minHeight: 34)
-                .panel(9, fill: Theme.raised)
+                .background(Color.white.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
     }

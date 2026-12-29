@@ -28,20 +28,13 @@ struct Demo {
         case "code": app.tab = .code
         case "routines": app.tab = .routines
         case "settings": app.tab = .settings
-        case "look": break
         default: break
         }
     }
 
-    static let bots = ["nora": "bot-cat", "leo": "bot-rocket", "iris": "bot-sprout"]
-
     @MainActor
     var screen: AnyView? {
         switch name {
-        case "terminal": AnyView(AppModel.shared.hubs.first.map { hub in
-                NavigationStack { TerminalScreen(desk: DeskModel(client: hub.client), route: TerminalRoute(tab: "a", pane: "1", terminal: true)) }
-            })
-        case "look": AnyView(NavigationStack { LookView() })
         case "welcome": AnyView(OnboardingView(adding: false))
         case "way": AnyView(OnboardingView(adding: false, step: .way))
         case "tailscale": AnyView(OnboardingView(adding: false, step: .tailscale))
@@ -61,7 +54,6 @@ struct DemoWire: Wire {
     func exchange(_ request: Data) async throws -> Data {
         let action = try JSONDecoder().decode(Ask.self, from: request).action
         if action == "pulse" { try await Task.sleep(for: .seconds(1)) }
-        if action == "terminal_read", String(decoding: request, as: UTF8.self).contains(#""wait":true"#) { try await Task.sleep(for: .seconds(60)) }
         let now = Int(Date().timeIntervalSince1970 * 1000)
         let body = (Self.answers[action] ?? #"{"ok":true}"#).replacingOccurrences(of: "NOW", with: String(now)).replacingOccurrences(of: "BEFORE", with: String(now - 47_000))
         return Data(#"{"status":200,"body":\#(body)}"#.utf8)
@@ -94,12 +86,8 @@ struct DemoWire: Wire {
         {"routines":[{"id":"1","ownerKind":"agent","owner":"iris","name":"Correo de la mañana","instruction":"Resume los correos nuevos y dime cuáles debo responder.","schedule":{"kind":"daily","time":"08:00","days":[0,1,2,3,4]},"runIn":"chat","paused":false,"nextRun":NOW,"runs":[{"id":"1","status":"succeeded","summary":"Dos correos por responder","error":null,"thread":"","at":BEFORE}]}]}
         """,
         "terminals": """
-        {"spaces":[{"id":"s","name":"Web","root":null,"active":true},{"id":"t","name":"Tienda","root":null,"active":false}],"agents":[],"tabs":[
-        {"id":"a","space":"s","name":"Página de inicio","icon":null,"parked":false,"active":true,"activePane":"1","panes":[{"id":"1","kind":"terminal","title":"Claude","cwd":"D:/web","agent":{"id":"claude","name":"Claude","status":"working","since":BEFORE},"shell":"running"}]},
-        {"id":"b","space":"s","name":"Pagos","icon":null,"parked":false,"active":false,"activePane":"2","panes":[{"id":"2","kind":"terminal","title":"Codex","cwd":"D:/web","agent":{"id":"codex","name":"Codex","status":"blocked","since":BEFORE},"shell":"running"}]},
-        {"id":"c","space":"s","name":"Servidor","icon":null,"parked":false,"active":false,"activePane":"3","panes":[{"id":"3","kind":"terminal","title":"pnpm dev","cwd":"D:/web","agent":null,"shell":"running"}]}]}
+        {"spaces":[{"id":"s","name":"Web","root":null,"active":true}],"agents":[],"tabs":[]}
         """,
-        "terminal_read": ##"{"data":"\u001b[35m~/web\u001b[0m \u001b[32mmain\u001b[0m $ pnpm test\r\n\r\n \u001b[1;32mPASS\u001b[0m  cart.test.ts\r\n \u001b[1;32mPASS\u001b[0m  login.test.ts\r\n \u001b[1;31mFAIL\u001b[0m  pay.test.ts\r\n   \u001b[33mExpected\u001b[0m 12.50  \u001b[36mReceived\u001b[0m 12.05\r\n\r\n \u001b[34mTests\u001b[0m 1 failed, 24 passed\r\n\u001b[35m~/web\u001b[0m $ ","end":300,"reset":true,"cols":52,"rows":24,"running":true}"##,
         "info": #"{"version":"0.1.0","features":["agents"]}"#,
     ]
 }

@@ -8,7 +8,6 @@ struct MaquinaMobileApp: App {
 
     init() {
         SoundSettings.register()
-        Look.shared.dressBars()
         Notices.shared.prepare()
     }
 
@@ -18,8 +17,8 @@ struct MaquinaMobileApp: App {
                 .overlay {
                     if lock.locked, !app.machines.isEmpty { LockCover() } else if lock.covered { Backdrop() }
                 }
-                .themed()
-                .onChange(of: Look.shared.palette.id + Look.shared.style.rawValue) { Look.shared.dressBars() }
+                .tint(Theme.accent)
+                .preferredColorScheme(.dark)
                 .background(SoundHooks().frame(width: 0, height: 0))
                 .onOpenURL { url in if PairingCode.recognizes(url.absoluteString) { app.incoming = url.absoluteString } }
         }
@@ -60,10 +59,10 @@ struct RootView: View {
             OnboardingView(adding: false, link: app.incoming) { app.incoming = nil; welcoming = app.machines.isEmpty }.id(app.incoming)
         } else {
             TabView(selection: $app.tab) {
-                AgentsHome().tag(AppTab.agents)
-                CodeTab().tag(AppTab.code)
-                RoutinesTab().tag(AppTab.routines)
-                SettingsView().tag(AppTab.settings)
+                AgentsHome().tabItem { Label("Agentes", systemImage: "sparkles") }.badge(app.requests.count).tag(AppTab.agents)
+                CodeTab().tabItem { Label("Código", systemImage: "terminal") }.badge(app.codeAttention).tag(AppTab.code)
+                RoutinesTab().tabItem { Label("Rutinas", systemImage: "clock.arrow.circlepath") }.tag(AppTab.routines)
+                SettingsView().tabItem { Label("Ajustes", systemImage: "gearshape") }.tag(AppTab.settings)
             }
             .fullScreenCover(isPresented: Binding(get: { app.incoming != nil }, set: { if !$0 { app.incoming = nil } })) {
                 OnboardingView(adding: true, link: app.incoming) { app.incoming = nil }
@@ -82,7 +81,7 @@ private struct CodeTab: View {
             TerminalsView(client: hub.client, machines: hubs.map { ($0.id, $0.name) }, machine: hub.id, choose: { chosen = $0 }) { AppModel.shared.codeAttention = $0 }
                 .id(hub.client.credential.token + hub.client.credential.way.rawValue)
         } else {
-            Blank("Ninguna computadora activa", systemImage: "terminal").frame(maxHeight: .infinity).background(Backdrop()).mainBar()
+            ContentUnavailableView("Ninguna computadora activa", systemImage: "terminal").background(Backdrop())
         }
     }
 }

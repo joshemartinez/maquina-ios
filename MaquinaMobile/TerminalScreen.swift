@@ -39,7 +39,7 @@ final class MirrorTerminalView: TerminalView {
 /// Hosts the terminal at the exact columns and rows of the PC's shell (the phone never resizes it): the largest
 /// text that fits, down to a readable minimum; wider shells scroll sideways.
 final class TerminalHostView: UIView {
-    static var background: UIColor { Look.shared.uiColor(\.screen) }
+    static let background = UIColor(red: 0.047, green: 0.048, blue: 0.053, alpha: 1)
     /// Smaller than this is unreadable on a phone: wide shells scroll sideways instead.
     static let minimumFont: CGFloat = 7
 
@@ -60,12 +60,9 @@ final class TerminalHostView: UIView {
         backgroundColor = Self.background
         clipsToBounds = true
         terminal.nativeBackgroundColor = Self.background
-        terminal.nativeForegroundColor = Look.shared.uiColor(\.screenText)
-        terminal.installColors(Look.shared.tones.ansi.map { rgba in
-            SwiftTerm.Color(red: UInt16(rgba >> 24 & 0xFF) * 257, green: UInt16(rgba >> 16 & 0xFF) * 257, blue: UInt16(rgba >> 8 & 0xFF) * 257)
-        })
-        terminal.caretColor = Look.shared.uiColor(\.cursor)
-        terminal.keyboardAppearance = Look.shared.mode == .light ? .light : Look.shared.mode == .dark ? .dark : .default
+        terminal.nativeForegroundColor = UIColor(white: 0.90, alpha: 1)
+        terminal.caretColor = UIColor(red: 0.33, green: 0.68, blue: 1, alpha: 1)
+        terminal.keyboardAppearance = .dark
         terminal.allowMouseReporting = false
         terminal.optionAsMetaKey = true
         scroller.alwaysBounceVertical = false
@@ -271,8 +268,8 @@ final class KeyBar: UIInputView {
 
     private func style(_ button: UIButton?, on: Bool) {
         guard let button, var configuration = button.configuration else { return }
-        configuration.baseBackgroundColor = on ? Look.shared.uiColor(\.tint) : nil
-        configuration.baseForegroundColor = on ? Look.shared.uiColor(\.tintInk) : nil
+        configuration.baseBackgroundColor = on ? UIColor(red: 0.33, green: 0.68, blue: 1, alpha: 1) : nil
+        configuration.baseForegroundColor = on ? .black : nil
         button.configuration = configuration
     }
 
@@ -495,18 +492,18 @@ struct TerminalScreen: View {
                                 Button {
                                     paneId = candidate.id
                                 } label: {
-                                    IconLabel(candidate.agent?.name ?? candidate.title, systemImage: candidate.id == paneId ? "checkmark" : AgentState.symbol(candidate.agent?.status))
+                                    Label(candidate.agent?.name ?? candidate.title, systemImage: candidate.id == paneId ? "checkmark" : AgentState.symbol(candidate.agent?.status))
                                 }
                             }
                         } label: {
                             VStack(spacing: 0) {
-                                Text(tab.name).font(.ui(.headline))
+                                Text(tab.name).font(.headline)
                                 HStack(spacing: 3) {
                                     Text(pane?.agent?.name ?? pane?.title ?? "Panel")
-                                    Icon("chevron.down").font(.ui(.caption2, .heavy))
+                                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
                                 }
-                                .font(.ui(.caption))
-                                .foregroundStyle(Theme.muted)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityLabel("Cambiar de panel")
@@ -553,7 +550,7 @@ private struct TerminalPaneView: View {
             status
             TerminalHost(link: link)
                 .overlay {
-                    if !link.ready && link.problem == nil { ProgressView().tint(Theme.muted) }
+                    if !link.ready && link.problem == nil { ProgressView().tint(.white) }
                 }
             quickKeys
             composer
@@ -577,19 +574,19 @@ private struct TerminalPaneView: View {
     @ViewBuilder
     private var status: some View {
         if let problem = link.problem {
-            IconLabel(problem, systemImage: link.gone ? "xmark.octagon" : "wifi.exclamationmark")
-                .font(.ui(.caption)).foregroundStyle(Theme.warn)
+            Label(problem, systemImage: link.gone ? "xmark.octagon" : "wifi.exclamationmark")
+                .font(.caption).foregroundStyle(.orange)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Theme.warn.opacity(0.12))
+                .background(.orange.opacity(0.12))
         } else if !link.running {
-            IconLabel("La shell terminó en la PC.", systemImage: "stop.circle")
-                .font(.ui(.caption)).foregroundStyle(Theme.muted)
+            Label("La shell terminó en la PC.", systemImage: "stop.circle")
+                .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 6)
         } else if let agent, let label = AgentState.label(agent.status) {
-            IconLabel("\(agent.name) · \(label)", systemImage: AgentState.symbol(agent.status))
-                .font(.ui(.caption, .medium)).foregroundStyle(AgentState.color(agent.status))
+            Label("\(agent.name) · \(label)", systemImage: AgentState.symbol(agent.status))
+                .font(.caption.weight(.medium)).foregroundStyle(AgentState.color(agent.status))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(AgentState.color(agent.status).opacity(0.10))
@@ -616,7 +613,7 @@ private struct TerminalPaneView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
         }
-        .background(Theme.card)
+        .background(.ultraThinMaterial)
         .disabled(link.gone)
     }
 
@@ -624,18 +621,18 @@ private struct TerminalPaneView: View {
         Button(action: action) {
             Group {
                 if let systemImage {
-                    Icon(systemImage).accessibilityLabel(title)
+                    Image(systemName: systemImage).accessibilityLabel(title)
                 } else {
                     Text(title)
                 }
             }
-            .font(.ui(.callout, .medium, mono: true))
+            .font(.callout.weight(.medium).monospaced())
             .padding(.horizontal, 11)
             .frame(minWidth: 34, minHeight: 32)
-            .panel(8, fill: Theme.raised)
+            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Theme.text)
+        .foregroundStyle(.white)
     }
 
     private var composer: some View {
@@ -646,17 +643,17 @@ private struct TerminalPaneView: View {
                 .textInputAutocapitalization(agent == nil ? .never : .sentences)
                 .autocorrectionDisabled(agent == nil)
                 .padding(10)
-                .panel(10, fill: Theme.raised)
+                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                 .onSubmit(send)
             Button(action: send) {
-                IconTile(symbol: "arrow.up", kind: .primary)
+                Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
             }
             .accessibilityLabel("Enviar a la terminal")
             .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || link.gone)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Theme.card)
+        .background(.regularMaterial)
     }
 
     private func send() {
@@ -668,14 +665,14 @@ private struct TerminalPaneView: View {
 
     private var options: some View {
         Menu {
-            Section(titled: "Texto") {
+            Section("Texto") {
                 Button("Más grande", systemImage: "textformat.size.larger") { fontSize = min(24, fontSize + 1) }
                 Button("Más pequeño", systemImage: "textformat.size.smaller") { fontSize = max(7, fontSize - 1) }
             }
             Button("Pegar", systemImage: "doc.on.clipboard") { link.host.terminal.paste(nil) }
             Button("Abrir teclado", systemImage: "keyboard") { _ = link.host.terminal.becomeFirstResponder() }
         } label: {
-            Icon("slider.horizontal.3").accessibilityLabel("Opciones de la terminal")
+            Image(systemName: "slider.horizontal.3").accessibilityLabel("Opciones de la terminal")
         }
     }
 }

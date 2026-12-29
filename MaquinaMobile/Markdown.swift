@@ -142,20 +142,18 @@ enum Markdown {
     }
 
     /// Bold, italics, inline code and links of one line, as attributed text.
-    static func inline(_ text: String, strong: Font? = .ui(.body, .heavy)) -> AttributedString {
+    static func inline(_ text: String) -> AttributedString {
         var options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         options.failurePolicy = .returnPartiallyParsedIfPossible
         guard var attributed = try? AttributedString(markdown: text, options: options) else { return AttributedString(text) }
         for run in attributed.runs where run.link != nil {
             attributed[run.range].underlineStyle = .single
-            attributed[run.range].foregroundColor = Theme.text
+            attributed[run.range].foregroundColor = .primary
         }
         for run in attributed.runs {
-            // the app's fonts have no bold face of their own for iOS to pick
-            if let strong, run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true { attributed[run.range].font = strong }
             if let intent = run.inlinePresentationIntent, intent.contains(.code) {
-                attributed[run.range].backgroundColor = Theme.raised
-                attributed[run.range].foregroundColor = Theme.accent
+                attributed[run.range].backgroundColor = Color.white.opacity(0.09)
+                attributed[run.range].foregroundColor = Color(red: 0.70, green: 0.87, blue: 1)
             }
         }
         return attributed
@@ -179,8 +177,8 @@ struct MarkdownView: View {
     private func view(for block: MarkdownBlock) -> some View {
         switch block {
         case let .heading(level, text):
-            Text(Markdown.inline(text, strong: nil))
-                .font(level <= 1 ? .ui(.title2, .strong) : level == 2 ? .ui(.title3, .strong) : .ui(.headline))
+            Text(Markdown.inline(text))
+                .font(level <= 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline)
                 .padding(.top, 4)
         case let .paragraph(text):
             Text(Markdown.inline(text)).font(ChatStyle.body).lineSpacing(4)
@@ -190,7 +188,7 @@ struct MarkdownView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(item.marker)
                             .font(item.marker == "•" ? ChatStyle.body.weight(.bold) : ChatStyle.body.monospacedDigit())
-                            .foregroundStyle(Theme.muted)
+                            .foregroundStyle(.secondary)
                         Text(Markdown.inline(item.text)).font(ChatStyle.body).lineSpacing(4)
                     }
                     .padding(.leading, CGFloat(item.level) * 18 + 4)
@@ -200,8 +198,8 @@ struct MarkdownView: View {
             CodeBlock(language: language, text: text)
         case let .quote(text):
             HStack(spacing: 10) {
-                Rectangle().fill(Theme.accent.opacity(0.6)).frame(width: 2)
-                Text(Markdown.inline(text)).font(ChatStyle.body).foregroundStyle(Theme.muted)
+                RoundedRectangle(cornerRadius: 2).fill(.secondary.opacity(0.5)).frame(width: 3)
+                Text(Markdown.inline(text)).font(ChatStyle.body).foregroundStyle(.secondary)
             }
         case let .table(rows):
             ScrollView(.horizontal, showsIndicators: false) {
@@ -209,8 +207,8 @@ struct MarkdownView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         GridRow {
                             ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                Text(Markdown.inline(cell, strong: .ui(.subheadline, .heavy)))
-                                    .font(index == 0 ? .ui(.subheadline, .strong) : .ui(.subheadline))
+                                Text(Markdown.inline(cell))
+                                    .font(index == 0 ? .subheadline.bold() : .subheadline)
                                     .frame(maxWidth: 260, alignment: .leading)
                             }
                         }
@@ -219,7 +217,7 @@ struct MarkdownView: View {
                 }
                 .padding(12)
             }
-            .panel(10, fill: Theme.background)
+            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
         case .rule:
             Divider()
         }
@@ -234,32 +232,32 @@ struct CodeBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(language.isEmpty ? "código" : language).font(.ui(.caption, .medium)).foregroundStyle(Theme.muted)
+                Text(language.isEmpty ? "código" : language).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 Spacer()
                 Button {
                     UIPasteboard.general.string = text
                     copied = true
                 } label: {
-                    Icon(copied ? "checkmark" : "doc.on.doc").font(.ui(.caption))
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.caption)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Theme.muted)
+                .foregroundStyle(.secondary)
                 .accessibilityLabel("Copiar código")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text)
-                    .font(.ui(.footnote, mono: true))
+                    .font(.system(size: 13, design: .monospaced))
                     .textSelection(.enabled)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 12)
             }
         }
-        .panel(10, fill: Theme.background)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
 enum ChatStyle {
-    static var body: Font { .ui(.body) }
+    static let body = Font.system(size: 17)
 }

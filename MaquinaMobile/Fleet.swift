@@ -35,8 +35,8 @@ struct Bot: Decodable, Identifiable, Hashable, Sendable {
 
     var statusColor: Color {
         if waiting > 0 { return Theme.warn }
-        if paused { return Theme.muted }
-        return isWorking ? Theme.good : Theme.faint
+        if paused { return .secondary }
+        return isWorking ? Theme.accent : Theme.good
     }
 }
 
@@ -453,27 +453,22 @@ struct AgentPicture: View {
     let agent: String
     var size: CGFloat = 48
 
+    /// From red to blue, never violet
+    private var hue: Double { Double(agent.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xffff } % 360) / 360 * 0.58 }
+
     var body: some View {
         Group {
             if let image = hub?.picture(of: agent) {
-                Image(uiImage: image).resizable().scaledToFit()
+                Image(uiImage: image).resizable().scaledToFit().padding(size * 0.06)
             } else {
-                #if DEBUG
-                if Demo.requested != nil, let bot = Demo.bots[agent] { Image(bot).resizable().scaledToFit() } else { letter }
-                #else
-                letter
-                #endif
+                Text((hub?.bot(agent)?.name ?? "?").prefix(1).uppercased())
+                    .font(.system(size: size * 0.42, weight: .bold, design: .rounded)).foregroundStyle(.white)
             }
         }
         .frame(width: size, height: size)
+        .background(LinearGradient(colors: [Color(hue: hue, saturation: 0.45, brightness: 0.55), Color(hue: hue, saturation: 0.6, brightness: 0.28)],
+                                   startPoint: .top, endPoint: .bottom), in: Circle())
+        .overlay(Circle().strokeBorder(.white.opacity(0.14), lineWidth: 0.8))
         .accessibilityHidden(true)
-    }
-
-    /// An agent without a picture yet
-    private var letter: some View {
-        Text((hub?.bot(agent)?.name ?? "?").prefix(1).uppercased())
-            .font(.ui(size: size * 0.42, .heavy)).foregroundStyle(Theme.accent)
-            .frame(width: size, height: size)
-            .background(Theme.soft, in: Theme.shape(size * 0.3))
     }
 }

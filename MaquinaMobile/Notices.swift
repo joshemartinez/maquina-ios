@@ -183,8 +183,8 @@ struct LockCover: View {
         ZStack {
             Backdrop()
             VStack(spacing: 22) {
-                Image(systemName: "lock.fill").font(.system(size: 34)).foregroundStyle(Theme.accent)
-                Text("Maquina está bloqueada").font(.title3.weight(.semibold))
+                Icon("lock.fill").font(.system(size: 34)).foregroundStyle(Theme.accent)
+                Text("Maquina está bloqueada").font(.ui(.title3, .strong))
                 Button("Desbloquear") { Task { await AppLock.shared.unlock() } }.buttonStyle(PillButtonStyle())
             }
         }

@@ -66,7 +66,7 @@ struct AgentRoutine: Decodable, Identifiable, Hashable, Sendable {
             switch status {
             case "failed", "interrupted": Theme.bad
             case "running", "queued": Theme.accent
-            case "skipped", "quiet": .secondary
+            case "skipped", "quiet": Theme.muted
             default: Theme.good
             }
         }
@@ -97,7 +97,7 @@ private struct RoutineDraft: Encodable, Sendable {
 }
 
 struct RoutinesTab: View {
-    var body: some View { NavigationStack { RoutineList().navigationTitle("Rutinas") } }
+    var body: some View { NavigationStack { RoutineList().mainBar().navigationTitle("Rutinas") } }
 }
 
 struct RoutineList: View {
@@ -125,11 +125,11 @@ struct RoutineList: View {
             LazyVStack(alignment: .leading, spacing: 20) {
                 if let problem { ProblemLabel(problem) }
                 ForEach(hubs) { hub in
-                    if hubs.count > 1 { Text(hub.name).font(.subheadline.weight(.medium)).foregroundStyle(.secondary) }
+                    if hubs.count > 1 { Text(hub.name).font(.ui(.subheadline, .medium)).foregroundStyle(Theme.muted) }
                     ForEach(shown(hub)) { routine in card(hub, routine) }
                 }
                 if hubs.allSatisfy({ routines[$0.id] != nil && shown($0).isEmpty }) {
-                    ContentUnavailableView("Sin rutinas", systemImage: "clock.arrow.circlepath",
+                    Blank("Sin rutinas", systemImage: "clock.arrow.circlepath",
                                            description: Text("Pídele a un agente «cada mañana a las 8, resume mis pendientes», o créala con +."))
                         .padding(.top, 60)
                 }
@@ -139,8 +139,10 @@ struct RoutineList: View {
         .background(Backdrop())
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Nueva rutina", systemImage: "plus") { if let hub = hubs.first { editing = Editing(hub: hub, routine: nil) } }.disabled(hubs.isEmpty)
+                Button { if let hub = hubs.first { editing = Editing(hub: hub, routine: nil) } } label: { IconTile(symbol: "plus", size: 36) }
+                    .buttonStyle(.plain).disabled(hubs.isEmpty).accessibilityLabel("Nueva rutina")
             }
+            .flat()
         }
         .refreshable { await load() }
         .task(id: hubs.map(\.tick)) { await load() }
@@ -152,29 +154,29 @@ struct RoutineList: View {
             HStack(spacing: 12) {
                 AgentPicture(hub: hub, agent: routine.owner, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(routine.name).font(.headline).lineLimit(1)
-                    Text(routine.schedule.label).font(.subheadline).foregroundStyle(.secondary)
+                    Text(routine.name).font(.ui(.headline)).lineLimit(1)
+                    Text(routine.schedule.label).font(.ui(.subheadline)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 4)
                 Toggle("Activa", isOn: Binding(get: { !routine.paused }, set: { run(hub, routine, $0 ? "resume" : "pause") })).labelsHidden()
             }
-            Text(routine.instruction).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-            if let next = routine.nextRun, !routine.paused { Label("Próxima: \(When.long(next))", systemImage: "clock").font(.footnote).foregroundStyle(.tertiary) }
+            Text(routine.instruction).font(.ui(.subheadline)).foregroundStyle(Theme.muted).lineLimit(3)
+            if let next = routine.nextRun, !routine.paused { IconLabel("Próxima: \(When.long(next))", systemImage: "clock").font(.ui(.footnote)).foregroundStyle(Theme.faint) }
             if let last = routine.runs.max(by: { $0.at < $1.at }) {
                 HStack(spacing: 7) {
                     Circle().fill(last.color).frame(width: 7, height: 7)
                     Text("\(last.label) · \(When.long(last.at))" + ((last.error ?? last.summary).isEmpty ? "" : " · \(last.error ?? last.summary)")).lineLimit(2)
                 }
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.ui(.footnote)).foregroundStyle(Theme.muted)
             }
             HStack(spacing: 8) {
-                Button("Ejecutar ahora", systemImage: "play.fill") { run(hub, routine, "run") }
-                Button("Editar", systemImage: "pencil") { editing = Editing(hub: hub, routine: routine) }
+                Button { run(hub, routine, "run") } label: { IconLabel("Ejecutar ahora", systemImage: "play.fill") }
+                Button { editing = Editing(hub: hub, routine: routine) } label: { IconLabel("Editar", systemImage: "pencil") }
             }
             .buttonStyle(PillButtonStyle())
         }
-        .padding(16)
-        .glass(24)
+        .padding(14)
+        .panel()
         .opacity(routine.paused ? 0.65 : 1)
         .contextMenu { Button("Eliminar", systemImage: "trash", role: .destructive) { run(hub, routine, "delete") } }
     }
@@ -254,8 +256,8 @@ private struct RoutineEditor: View {
                     TextField("Resumen de la mañana", text: $name)
                     if routine?.ownerKind != "channel" { Picker("Agente", selection: $owner) { ForEach(hub.bots) { Text($0.name).tag($0.id) } } }
                 }
-                .nightRow()
-                Section("Qué debe hacer") { TextField("Revisa mis pendientes y dime los tres más importantes", text: $instruction, axis: .vertical).lineLimit(3...12) }.nightRow()
+                .pageRow()
+                Section(titled: "Qué debe hacer") { TextField("Revisa mis pendientes y dime los tres más importantes", text: $instruction, axis: .vertical).lineLimit(3...12) }.pageRow()
                 Section {
                     Picker("Se ejecuta", selection: $kind) {
                         Text("A una hora").tag("daily"); Text("Cada cierto tiempo").tag("interval"); Text("Una sola vez").tag("once")
@@ -267,8 +269,9 @@ private struct RoutineEditor: View {
                         HStack {
                             ForEach(0..<7, id: \.self) { day in
                                 Button { if days.contains(day) { days.remove(day) } else { days.insert(day) } } label: {
-                                    Text(Plan.dayLetters[day]).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 36)
-                                        .background(days.isEmpty || days.contains(day) ? Theme.action : Theme.glass, in: Circle())
+                                    Text(Plan.dayLetters[day]).font(.ui(.subheadline, .strong)).frame(maxWidth: .infinity, minHeight: 36)
+                                        .foregroundStyle(days.isEmpty || days.contains(day) ? Theme.accentInk : Theme.muted)
+                                        .background(days.isEmpty || days.contains(day) ? Theme.accent : Theme.raised, in: Theme.shape(9))
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(days.contains(day) ? .isSelected : [])
@@ -283,13 +286,13 @@ private struct RoutineEditor: View {
                     default: EmptyView()
                     }
                 } header: { Text("Cuándo") } footer: { Text(plan.label) }
-                .nightRow()
+                .pageRow()
                 if routine?.ownerKind != "channel" {
-                    Section { Toggle("En una conversación aparte", isOn: $apart) }.nightRow()
+                    Section { Toggle("En una conversación aparte", isOn: $apart) }.pageRow()
                 }
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             }
-            .nightList()
+            .pageList()
             .navigationTitle(routine == nil ? "Nueva rutina" : "Editar rutina")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -299,7 +302,7 @@ private struct RoutineEditor: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .themed()
     }
 
     private func save() {

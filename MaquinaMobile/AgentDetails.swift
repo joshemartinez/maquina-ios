@@ -102,23 +102,23 @@ struct AgentDetailView: View {
             VStack(spacing: 24) {
                 VStack(spacing: 10) {
                     AgentPicture(hub: hub, agent: agent, size: 108)
-                    Text(bot?.name ?? "Agente").font(.title.bold())
-                    if let role = bot?.role, !role.isEmpty { Text(role).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                    Text(bot?.name ?? "Agente").font(.ui(.title, .strong))
+                    if let role = bot?.role, !role.isEmpty { Text(role).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
                     HStack(spacing: 7) {
-                        StatusDot(color: bot?.statusColor ?? .secondary, pulsing: bot?.isWorking == true)
-                        Text(bot?.statusLabel ?? "").font(.subheadline).foregroundStyle(.secondary)
+                        StatusDot(color: bot?.statusColor ?? Theme.muted, pulsing: bot?.isWorking == true)
+                        Text(bot?.statusLabel ?? "").font(.ui(.subheadline)).foregroundStyle(Theme.muted)
                     }
                 }
                 HStack(spacing: 10) {
-                    NavigationLink(value: Place.chat(machine: hub.id, agent: agent, thread: "new")) { Label("Conversación nueva", systemImage: "square.and.pencil") }
+                    NavigationLink(value: Place.chat(machine: hub.id, agent: agent, thread: "new")) { IconLabel("Conversación nueva", systemImage: "square.and.pencil") }
                     Button { save(ProfileChange(id: agent, paused: !(bot?.paused ?? false))) } label: {
-                        Label(bot?.paused == true ? "Reanudar" : "Pausar", systemImage: bot?.paused == true ? "play.fill" : "pause.fill")
+                        IconLabel(bot?.paused == true ? "Reanudar" : "Pausar", systemImage: bot?.paused == true ? "play.fill" : "pause.fill")
                     }
                 }
                 .buttonStyle(PillButtonStyle())
                 if let problem { ProblemLabel(problem) }
                 if let profile {
-                    GlassSection("Cómo trabaja") {
+                    PanelSection("Cómo trabaja") {
                         Button { picksModel = true } label: { InfoRow(symbol: "cpu", title: "Modelo", detail: modelLabel(profile)) }
                         RowLine(inset: 56)
                         Menu {
@@ -129,7 +129,7 @@ struct AgentDetailView: View {
                         RowLine(inset: 56)
                         Button { editing = true } label: { InfoRow(symbol: "text.quote", title: "Nombre e instrucciones", detail: profile.description) }
                     }
-                    GlassSection("Lo que sabe y usa") {
+                    PanelSection("Lo que sabe y usa") {
                         NavigationLink { MemoryView(hub: hub, agent: agent) } label: { InfoRow(symbol: "brain", title: "Memoria") }
                         RowLine(inset: 56)
                         NavigationLink { ExtensionsView(hub: hub, agent: agent) } label: { InfoRow(symbol: "puzzlepiece.extension", title: "Habilidades y conexiones") }
@@ -137,7 +137,7 @@ struct AgentDetailView: View {
                         NavigationLink { RoutineList(only: agent, hub: hub).navigationTitle("Rutinas") } label: { InfoRow(symbol: "clock.arrow.circlepath", title: "Rutinas") }
                     }
                     conversations
-                    GlassSection {
+                    PanelSection {
                         Button { deleting = true } label: { InfoRow(symbol: "trash", title: "Eliminar agente", tint: Theme.bad) { EmptyView() } }
                     }
                 } else if problem == nil { ProgressView() }
@@ -167,7 +167,7 @@ struct AgentDetailView: View {
     private var conversations: some View {
         let threads = (hub.board?.threads ?? []).filter { $0.agent == agent }
         if !threads.isEmpty {
-            GlassSection("Conversaciones") {
+            PanelSection("Conversaciones") {
                 ForEach(threads.prefix(15)) { thread in
                     NavigationLink(value: Place.chat(machine: hub.id, agent: agent, thread: thread.id)) {
                         InfoRow(symbol: thread.unread ? "circle.fill" : "bubble.left", title: thread.title, detail: When.long(thread.updatedAt))
@@ -209,12 +209,12 @@ private struct EditAgentView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Nombre") { TextField("Nombre", text: $profile.name) }.nightRow()
-                Section("A qué se dedica") { TextField("Rol", text: $profile.title); TextField("Descripción", text: $profile.description, axis: .vertical).lineLimit(1...5) }.nightRow()
-                Section("Instrucciones") { TextField("Cómo debe trabajar y responder", text: $profile.instructions, axis: .vertical).lineLimit(6...24) }.nightRow()
+                Section(titled: "Nombre") { TextField("Nombre", text: $profile.name) }.pageRow()
+                Section(titled: "A qué se dedica") { TextField("Rol", text: $profile.title); TextField("Descripción", text: $profile.description, axis: .vertical).lineLimit(1...5) }.pageRow()
+                Section(titled: "Instrucciones") { TextField("Cómo debe trabajar y responder", text: $profile.instructions, axis: .vertical).lineLimit(6...24) }.pageRow()
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             }
-            .nightList()
+            .pageList()
             .navigationTitle("Editar agente")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -234,7 +234,7 @@ private struct EditAgentView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .themed()
     }
 }
 
@@ -273,31 +273,31 @@ struct ModelPicker: View {
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
                 if let profile {
                     if profile.connection == "api" {
-                        Section { Text("Este agente usa \(profile.engine.capitalized) con una clave de API. Cambia el proveedor en la computadora.").foregroundStyle(.secondary) }.nightRow()
+                        Section { Text("Este agente usa \(profile.engine.capitalized) con una clave de API. Cambia el proveedor en la computadora.").foregroundStyle(Theme.muted) }.pageRow()
                     } else {
-                        Section("Motor") { ForEach(engines) { engine in option(engine.name, chosen: profile.engine == engine.id) { change(ProfileChange(id: agent, engine: engine.id)) } } }.nightRow()
+                        Section(titled: "Motor") { ForEach(engines) { engine in option(engine.name, chosen: profile.engine == engine.id) { change(ProfileChange(id: agent, engine: engine.id)) } } }.pageRow()
                         if let page {
                             if !page.efforts.isEmpty {
-                                Section("Esfuerzo de razonamiento") {
+                                Section(titled: "Esfuerzo de razonamiento") {
                                     Picker("Esfuerzo", selection: Binding(get: { profile.effort }, set: { change(ProfileChange(id: agent, effort: $0)) })) {
                                         Text("Automático").tag("default")
                                         ForEach(page.efforts.filter { $0 != "default" }, id: \.self) { Text($0.capitalized).tag($0) }
                                     }
                                 }
-                                .nightRow()
+                                .pageRow()
                             }
-                            Section("Modelo") {
+                            Section(titled: "Modelo") {
                                 if search.isEmpty { option("Automático", chosen: profile.model == "default") { change(ProfileChange(id: agent, model: "default")) } }
                                 ForEach(page.models.filter { $0.id != "default" && (search.isEmpty || $0.name.localizedStandardContains(search) || $0.id.localizedStandardContains(search)) }) { model in
                                     option(model.name, chosen: profile.model == model.id) { change(ProfileChange(id: agent, model: model.id)) }
                                 }
                             }
-                            .nightRow()
-                        } else if problem == nil { ProgressView("Buscando modelos…").nightRow() }
+                            .pageRow()
+                        } else if problem == nil { ProgressView("Buscando modelos…").pageRow() }
                     }
-                } else if problem == nil { ProgressView().nightRow() }
+                } else if problem == nil { ProgressView().pageRow() }
             }
-            .nightList()
+            .pageList()
             .searchable(text: $search, prompt: "Buscar modelo")
             .navigationTitle("Modelo")
             .navigationBarTitleDisplayMode(.inline)
@@ -305,12 +305,12 @@ struct ModelPicker: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() } } }
             .task { await load() }
         }
-        .preferredColorScheme(.dark)
+        .themed()
     }
 
     private func option(_ name: String, chosen: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack { Text(name).foregroundStyle(.primary); Spacer(); if chosen { Image(systemName: "checkmark").foregroundStyle(Theme.accent) } }.contentShape(Rectangle())
+            HStack { Text(name).foregroundStyle(Theme.text); Spacer(); if chosen { Icon("checkmark").foregroundStyle(Theme.accent) } }.contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -353,16 +353,16 @@ private struct MemoryView: View {
             if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             if let page {
                 if page.memories.isEmpty {
-                    ContentUnavailableView("Aún no recuerda nada", systemImage: "brain", description: Text("Lo que aprenda de ti aparecerá aquí.")).listRowBackground(Color.clear)
+                    Blank("Aún no recuerda nada", systemImage: "brain", description: Text("Lo que aprenda de ti aparecerá aquí.")).listRowBackground(Color.clear)
                 }
                 ForEach(page.memories.reversed()) { entry in
-                    VStack(alignment: .leading, spacing: 5) { Text(entry.text).textSelection(.enabled); Text(When.long(entry.at)).font(.caption).foregroundStyle(.tertiary) }
+                    VStack(alignment: .leading, spacing: 5) { Text(entry.text).textSelection(.enabled); Text(When.long(entry.at)).font(.ui(.caption)).foregroundStyle(Theme.faint) }
                         .swipeActions { Button("Olvidar", systemImage: "trash", role: .destructive) { run(MemoryRequest(agent: agent, op: "forget", id: entry.id)) } }
                 }
-                .nightRow()
-            } else if problem == nil { ProgressView().nightRow() }
+                .pageRow()
+            } else if problem == nil { ProgressView().pageRow() }
         }
-        .nightList()
+        .pageList()
         .navigationTitle("Memoria")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Añadir", systemImage: "plus") { text = ""; adding = true } } }
         .task { run(MemoryRequest(agent: agent)) }
@@ -391,28 +391,28 @@ private struct ExtensionsView: View {
             if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             if let page {
                 Section {
-                    if page.servers.isEmpty { Text("Ninguna todavía").foregroundStyle(.secondary) }
+                    if page.servers.isEmpty { Text("Ninguna todavía").foregroundStyle(Theme.muted) }
                     ForEach(page.servers) { server in
                         Toggle(isOn: Binding(get: { server.enabled }, set: { run(ExtensionRequest(agent: agent, name: server.name, enabled: $0)) })) {
-                            Label(server.name, systemImage: server.remote ? "cloud" : "shippingbox")
+                            IconLabel(server.name, systemImage: server.remote ? "cloud" : "shippingbox")
                         }
                     }
                 } header: { Text("Conexiones") } footer: { Text("Para añadir una, pídeselo al agente o hazlo en la computadora.") }
-                .nightRow()
-                Section("Habilidades") {
-                    if page.skills.isEmpty { Text("Ninguna todavía").foregroundStyle(.secondary) }
+                .pageRow()
+                Section(titled: "Habilidades") {
+                    if page.skills.isEmpty { Text("Ninguna todavía").foregroundStyle(Theme.muted) }
                     ForEach(page.skills) { skill in
                         DisclosureGroup {
-                            Text(skill.instructions).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                            Text(skill.instructions).font(.ui(.footnote)).foregroundStyle(Theme.muted).textSelection(.enabled)
                         } label: {
-                            VStack(alignment: .leading, spacing: 3) { Text(skill.name); Text(skill.description).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+                            VStack(alignment: .leading, spacing: 3) { Text(skill.name); Text(skill.description).font(.ui(.footnote)).foregroundStyle(Theme.muted).lineLimit(2) }
                         }
                     }
                 }
-                .nightRow()
-            } else if problem == nil { ProgressView().nightRow() }
+                .pageRow()
+            } else if problem == nil { ProgressView().pageRow() }
         }
-        .nightList()
+        .pageList()
         .navigationTitle("Habilidades")
         .task { run(ExtensionRequest(agent: agent)) }
     }
@@ -432,7 +432,7 @@ private struct MachinePicker: View {
     var body: some View {
         let hubs = AppModel.shared.hubs
         if hubs.count > 1 {
-            Section { Picker("Computadora", selection: $machine) { ForEach(hubs) { Text($0.name).tag($0.id) } } }.nightRow()
+            Section { Picker("Computadora", selection: $machine) { ForEach(hubs) { Text($0.name).tag($0.id) } } }.pageRow()
         }
     }
 }
@@ -450,12 +450,12 @@ struct NewAgentView: View {
         NavigationStack {
             Form {
                 MachinePicker(machine: $machine)
-                Section("¿Cómo se llama?") { TextField("Nora", text: $name) }.nightRow()
-                Section("¿A qué se dedica?") { TextField("Revisa mis correos y prepara respuestas", text: $role) }.nightRow()
-                Section("Instrucciones (opcional)") { TextField("Tono, límites, qué debe hacer primero…", text: $instructions, axis: .vertical).lineLimit(4...14) }.nightRow()
+                Section(titled: "¿Cómo se llama?") { TextField("Nora", text: $name) }.pageRow()
+                Section(titled: "¿A qué se dedica?") { TextField("Revisa mis correos y prepara respuestas", text: $role) }.pageRow()
+                Section(titled: "Instrucciones (opcional)") { TextField("Tono, límites, qué debe hacer primero…", text: $instructions, axis: .vertical).lineLimit(4...14) }.pageRow()
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             }
-            .nightList()
+            .pageList()
             .navigationTitle("Nuevo agente")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -463,7 +463,7 @@ struct NewAgentView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Crear", action: create).disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
         }
-        .preferredColorScheme(.dark)
+        .themed()
     }
 
     private func create() {
@@ -500,7 +500,7 @@ struct NewGroupView: View {
         NavigationStack {
             Form {
                 MachinePicker(machine: $machine).onChange(of: machine) { members = [] }
-                Section("Grupo") { TextField("Nombre", text: $name); TextField("Para qué es", text: $purpose) }.nightRow()
+                Section(titled: "Grupo") { TextField("Nombre", text: $name); TextField("Para qué es", text: $purpose) }.pageRow()
                 Section {
                     ForEach(AppModel.shared.hub(machine)?.bots ?? []) { bot in
                         Button {
@@ -510,17 +510,17 @@ struct NewGroupView: View {
                                 AgentPicture(hub: AppModel.shared.hub(machine), agent: bot.id, size: 34)
                                 Text(bot.name)
                                 Spacer()
-                                Image(systemName: members.contains(bot.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(members.contains(bot.id) ? Theme.accent : .secondary)
+                                Icon(members.contains(bot.id) ? "checkmark.circle.fill" : "circle").foregroundStyle(members.contains(bot.id) ? Theme.accent : Theme.muted)
                             }
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 } header: { Text("Agentes") } footer: { Text("El primero que elijas coordina a los demás.") }
-                .nightRow()
+                .pageRow()
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             }
-            .nightList()
+            .pageList()
             .navigationTitle("Nuevo grupo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -528,7 +528,7 @@ struct NewGroupView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Crear", action: create).disabled(saving || name.isEmpty || members.isEmpty) }
             }
         }
-        .preferredColorScheme(.dark)
+        .themed()
     }
 
     private func create() {

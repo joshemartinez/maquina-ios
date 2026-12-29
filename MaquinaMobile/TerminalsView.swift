@@ -178,10 +178,10 @@ enum AgentState {
 
     static func color(_ status: String?) -> Color {
         switch status {
-        case "blocked": .orange
+        case "blocked": Theme.warn
         case "done": .cyan
         case "working": .mint
-        default: .secondary
+        default: Theme.muted
         }
     }
 
@@ -290,8 +290,10 @@ struct TerminalsView: View {
             List {
                 content
             }
-            .listStyle(.insetGrouped)
-            .nightList()
+            .listStyle(.plain)
+            .environment(\.defaultMinListRowHeight, 40)
+            .pageList()
+            .mainBar()
             .navigationTitle("Código")
             .navigationDestination(for: ProjectRoute.self) { route in
                 ProjectScreen(desk: desk, route: route, path: $path)
@@ -311,10 +313,11 @@ struct TerminalsView: View {
                             ForEach(machines, id: \.id) { item in
                                 Button(item.name, systemImage: item.id == machine ? "checkmark" : "desktopcomputer") { choose(item.id) }
                             }
-                        } label: { Image(systemName: "desktopcomputer").accessibilityLabel("Elegir computadora") }
+                        } label: { IconTile(symbol: "desktopcomputer", size: 36).accessibilityLabel("Elegir computadora") }
                     }
+                    .flat()
                 }
-                ToolbarItem(placement: .topBarTrailing) { newMenu }
+                ToolbarItem(placement: .topBarTrailing) { newMenu }.flat()
             }
             .refreshable { await desk.refresh() }
             .task(id: polling) {
@@ -350,69 +353,85 @@ struct TerminalsView: View {
     @ViewBuilder
     private var content: some View {
         if desk.outdated {
-            ContentUnavailableView("Actualiza Maquina en la PC", systemImage: "arrow.down.circle",
+            Blank("Actualiza Maquina en la PC", systemImage: "arrow.down.circle",
                                    description: Text("Esta versión de Maquina en el ordenador todavía no comparte la terminal con el iPhone."))
         } else if let layout = desk.layout {
             if let problem = desk.problem {
-                Label(problem, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)
+                IconLabel(problem, systemImage: "wifi.exclamationmark").font(.ui(.callout)).foregroundStyle(Theme.warn)
             }
             if layout.spaces.isEmpty {
-                ContentUnavailableView("Sin espacios de terminal", systemImage: "terminal",
+                Blank("Sin espacios de terminal", systemImage: "terminal",
                                        description: Text("Crea un espacio de terminal en Maquina para usarlo desde el iPhone."))
             }
             let urgent = layout.needsYou
             if !urgent.isEmpty {
-                Section("Te necesitan") {
+                Section(titled: "Te necesitan") {
                     ForEach(urgent) { item in
                         NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) { agentRow(item.tab, item.pane) }
                     }
                 }
-                .nightRow()
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             let finished = layout.finished
             if !finished.isEmpty {
-                Section("Terminaron") {
+                Section(titled: "Terminaron") {
                     ForEach(finished) { item in
                         NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) { agentRow(item.tab, item.pane) }
                     }
                 }
-                .nightRow()
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
             ForEach(layout.spaces) { space in
                 let tabs = layout.tabs.filter { $0.space == space.id }.sorted { !$0.parked && $1.parked }
                 Section {
                     if tabs.isEmpty {
-                        Button("Abrir una terminal", systemImage: "plus") { Task { await open(space: space.id, agent: nil) } }
+                        Button { Task { await open(space: space.id, agent: nil) } } label: {
+                            IconLabel("Abrir una terminal", systemImage: "plus").font(.ui(.subheadline, .medium)).foregroundStyle(Theme.accent)
+                        }
+                        .underProject()
                     }
-                    ForEach(tabs) { tab in tabRow(tab) }
+                    ForEach(tabs) { tab in tabRow(tab).underProject() }
                 } header: {
-                    Label(space.name, systemImage: space.active == true ? "folder.fill" : "folder").textCase(nil)
+                    projectHeader(space, count: tabs.count)
                 }
-                .nightRow()
             }
         } else if let problem = desk.problem {
-            Label(problem, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)
+            IconLabel(problem, systemImage: "wifi.exclamationmark").font(.ui(.callout)).foregroundStyle(Theme.warn)
         } else {
-            ProgressView("Cargando terminales…").frame(maxWidth: .infinity).nightRow()
+            ProgressView("Cargando terminales…").frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
         }
+    }
+
+    /// A project like in the side panel of the computer: its initial, its name and what is open in it.
+    private func projectHeader(_ space: DeskSpace, count: Int) -> some View {
+        HStack(spacing: 10) {
+            Text(space.name.prefix(1).uppercased()).font(.ui(size: 13, .heavy)).foregroundStyle(Theme.accentInk)
+                .frame(width: 26, height: 26).background(Theme.accent, in: Theme.shape(8))
+            Text(verbatim: space.name).font(.ui(.headline)).foregroundStyle(Theme.text).lineLimit(1)
+            Spacer()
+            if count > 0 { Text("\(count)").font(.ui(.caption)).foregroundStyle(Theme.muted) }
+        }
+        .textCase(nil)
+        .padding(.horizontal, 10).frame(minHeight: 44)
+        .background(space.active == true ? Theme.soft : Theme.card, in: Theme.shape(10))
+        .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 4, trailing: 16))
     }
 
     @ViewBuilder
     private func tabRow(_ tab: DeskTab) -> some View {
         let row = HStack(spacing: 13) {
             AgentIcon(agent: tab.terminalPanes.compactMap(\.agent).first?.id, size: 19)
-                .foregroundStyle(tab.parked ? Color.secondary : Color.accentColor)
-                .frame(width: 40, height: 40)
-                .background((tab.parked ? Color.secondary : Color.accentColor).opacity(0.13), in: RoundedRectangle(cornerRadius: 11))
+                .foregroundStyle(tab.parked ? Theme.muted : Theme.text)
+                .frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(tab.name).font(.headline).lineLimit(1)
-                    if tab.parked { Text("Aparcada").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
+                    Text(tab.name).font(.ui(.headline)).lineLimit(1)
+                    if tab.parked { Text("Aparcada").font(.ui(.caption2, .strong)).foregroundStyle(Theme.muted) }
                 }
-                Text(subtitle(tab)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(subtitle(tab)).font(.ui(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
                 if let label = AgentState.label(tab.agentStatus) {
-                    Label(label, systemImage: AgentState.symbol(tab.agentStatus))
-                        .font(.caption.weight(.medium)).foregroundStyle(AgentState.color(tab.agentStatus))
+                    IconLabel(label, systemImage: AgentState.symbol(tab.agentStatus))
+                        .font(.ui(.caption, .medium)).foregroundStyle(AgentState.color(tab.agentStatus))
                 }
             }
         }
@@ -451,10 +470,10 @@ struct TerminalsView: View {
             AgentIcon(agent: pane.agent?.id, size: 19)
                 .foregroundStyle(AgentState.color(pane.agent?.status))
                 .frame(width: 40, height: 40)
-                .background(AgentState.color(pane.agent?.status).opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
+                .background(AgentState.color(pane.agent?.status).opacity(0.14), in: Theme.shape(10))
             VStack(alignment: .leading, spacing: 3) {
-                Text(pane.agent?.name ?? pane.title).font(.headline)
-                Text("\(tab.name)\(pane.folder.isEmpty ? "" : " · \(pane.folder)")").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(pane.agent?.name ?? pane.title).font(.ui(.headline))
+                Text("\(tab.name)\(pane.folder.isEmpty ? "" : " · \(pane.folder)")").font(.ui(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
         .padding(.vertical, 3)
@@ -499,7 +518,7 @@ struct TerminalsView: View {
                 }
             }
         } label: {
-            Image(systemName: "plus").accessibilityLabel("Abrir terminal o agente")
+            IconTile(symbol: "plus", size: 36).accessibilityLabel("Abrir terminal o agente")
         }
         .disabled(desk.busy || desk.layout?.spaces.isEmpty != false)
     }
@@ -516,5 +535,16 @@ struct TerminalsView: View {
               let tab = layout.tabs.first(where: { $0.panes.contains { $0.id == awaiting } }) else { return }
         self.awaiting = nil
         path.append(TerminalRoute(tab: tab.id, pane: awaiting))
+    }
+}
+
+private extension View {
+    /// A row that hangs from its project.
+    func underProject() -> some View {
+        padding(.leading, 14)
+            .overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1).padding(.vertical, -11) }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 4, leading: 29, bottom: 4, trailing: 16))
     }
 }

@@ -38,18 +38,18 @@ struct OnboardingView: View {
             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity))
         }
         .animation(.smooth(duration: 0.35), value: step)
-        .preferredColorScheme(.dark)
+        .themed()
     }
 
     private var welcome: some View {
         VStack(spacing: 0) {
             Spacer()
-            Orb(level: 0.35, active: true).frame(width: 250, height: 250)
-            Text("Tus agentes, contigo").font(.system(size: 34, weight: .bold)).multilineTextAlignment(.center).padding(.top, 34)
+            BotFamily().padding(.bottom, 8)
+            Text("Tu equipo, en el bolsillo").font(.ui(.largeTitle, .heavy)).multilineTextAlignment(.center).padding(.top, 26)
             Text("Habla con tus agentes, aprueba lo que necesitan y sigue tus terminales. Todo ocurre en tu computadora.")
-                .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 12)
+                .foregroundStyle(Theme.muted).multilineTextAlignment(.center).padding(.top, 12)
             Spacer()
-            Label("Cifrado de extremo a extremo", systemImage: "lock.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.good).padding(.bottom, 18)
+            IconLabel("Cifrado de extremo a extremo", systemImage: "lock.fill").font(.ui(.footnote, .medium)).foregroundStyle(Theme.good).padding(.bottom, 18)
             Button("Conectar mi computadora") { step = .way }.buttonStyle(WideButtonStyle())
         }
         .padding(24)
@@ -76,19 +76,18 @@ struct OnboardingView: View {
             way = option
         } label: {
             HStack(alignment: .top, spacing: 16) {
-                Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(chosen ? .white : Theme.accent).frame(width: 30).padding(.top, 2)
+                Icon(symbol).font(.system(size: 20)).foregroundStyle(Theme.accent).frame(width: 30).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
-                    Text(tag).font(.caption.weight(.semibold)).foregroundStyle(chosen ? .white : Theme.accent).padding(.top, 2)
+                    Text(title).font(.ui(.headline))
+                    Text(detail).font(.ui(.subheadline)).foregroundStyle(Theme.muted)
+                    Text(tag).font(.ui(.caption, .strong)).foregroundStyle(Theme.accent).padding(.top, 2)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: chosen ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(chosen ? Theme.accent : .secondary)
+                Icon(chosen ? "checkmark.circle.fill" : "circle").font(.ui(.title3)).foregroundStyle(chosen ? Theme.accent : Theme.muted)
             }
             .padding(18)
-            .glass(24, tint: chosen ? Theme.glassStrong : Theme.glass)
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.accent, lineWidth: chosen ? 1.5 : 0))
+            .panel(14, line: chosen ? Theme.accent : Theme.line)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
@@ -98,7 +97,7 @@ struct OnboardingView: View {
         StepPage(title: "Prepara tu red privada", detail: "Los dos equipos deben usar la misma cuenta de Tailscale.", back: { step = .way }) {
             TimelineView(.periodic(from: .now, by: 2)) { _ in
                 let here = Tailnet.isConnected
-                GlassSection {
+                PanelSection {
                     InfoRow(symbol: here ? "checkmark.circle.fill" : "iphone", title: here ? "Tailscale activo en este iPhone" : "Activa Tailscale en este iPhone",
                             detail: here ? nil : "Instálalo, inicia sesión y enciende el interruptor.", tint: here ? Theme.good : Theme.warn) { EmptyView() }
                     RowLine()
@@ -106,7 +105,7 @@ struct OnboardingView: View {
                 }
             }
             Link(destination: URL(string: "https://apps.apple.com/app/tailscale/id1470499037")!) {
-                Label("Abrir Tailscale en el App Store", systemImage: "arrow.up.forward.app")
+                IconLabel("Abrir Tailscale en el App Store", systemImage: "arrow.up.forward.app")
             }
             .buttonStyle(PillButtonStyle())
         } action: {
@@ -118,19 +117,20 @@ struct OnboardingView: View {
         VStack(spacing: 26) {
             Spacer()
             if let problem {
-                Image(systemName: "wifi.exclamationmark").font(.system(size: 44)).foregroundStyle(Theme.warn)
-                Text("No se pudo conectar").font(.title2.bold())
-                Text(problem).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Icon("wifi.exclamationmark").font(.system(size: 44)).foregroundStyle(Theme.warn)
+                Text("No se pudo conectar").font(.ui(.title2, .strong))
+                Text(problem).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 Spacer()
                 if let lastInvite { Button("Reintentar") { connect(lastInvite) }.buttonStyle(WideButtonStyle()) }
                 if way == .privateNetwork, let lastInvite, lastInvite.computer.offers(.direct) {
-                    Button("Usar la conexión directa") { way = .direct; connect(lastInvite) }.buttonStyle(WideButtonStyle(tint: Theme.glass))
+                    Button("Usar la conexión directa") { way = .direct; connect(lastInvite) }.buttonStyle(WideButtonStyle(kind: .plain))
                 }
-                Button("Escanear otro código") { self.problem = nil; step = .scan }.buttonStyle(WideButtonStyle(tint: Theme.glass))
+                Button("Escanear otro código") { self.problem = nil; step = .scan }.buttonStyle(WideButtonStyle(kind: .plain))
             } else {
-                Orb(level: 0.6, active: true).frame(width: 170, height: 170)
-                Text("Conectando con \(lastInvite?.name ?? "tu computadora")…").font(.title3.weight(.semibold)).multilineTextAlignment(.center)
-                Text("Creando las claves de este iPhone").foregroundStyle(.secondary)
+                Image("bot-rocket").resizable().scaledToFit().frame(width: 130, height: 130)
+                VoiceBars(level: 0.6, active: true).frame(width: 250, height: 34)
+                Text("Conectando con \(lastInvite?.name ?? "tu computadora")…").font(.ui(.title3, .strong)).multilineTextAlignment(.center)
+                Text("Creando las claves de este iPhone").foregroundStyle(Theme.muted)
                 Spacer()
             }
         }
@@ -140,12 +140,12 @@ struct OnboardingView: View {
     private var ready: some View {
         VStack(spacing: 18) {
             Spacer()
-            Image(systemName: "checkmark.seal.fill").font(.system(size: 64)).foregroundStyle(Theme.good).symbolEffect(.bounce, value: step)
-            Text("Conectado a \(lastInvite?.name ?? "tu computadora")").font(.title.bold()).multilineTextAlignment(.center)
-            Text("¿Quieres que te avise cuando un agente termine o necesite tu permiso?").foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Icon("checkmark.seal.fill").font(.system(size: 64)).foregroundStyle(Theme.good).symbolEffect(.bounce, value: step)
+            Text("Conectado a \(lastInvite?.name ?? "tu computadora")").font(.ui(.title, .strong)).multilineTextAlignment(.center)
+            Text("¿Quieres que te avise cuando un agente termine o necesite tu permiso?").foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             Spacer()
             Button("Activar avisos") { Task { await Notices.shared.requestPermission(); close() } }.buttonStyle(WideButtonStyle())
-            Button("Ahora no") { close() }.buttonStyle(WideButtonStyle(tint: Theme.glass))
+            Button("Ahora no") { close() }.buttonStyle(WideButtonStyle(kind: .plain))
         }
         .padding(24)
     }
@@ -173,6 +173,31 @@ struct OnboardingView: View {
     }
 }
 
+/// Some of Maquina's bots, together.
+private struct BotFamily: View {
+    /// Name, place across and down (0 to 1) and size
+    private static let members: [(String, Double, Double, CGFloat)] = [
+        ("star", 0.12, 0.14, 48), ("sprout", 0.32, 0.09, 54), ("rocket", 0.52, 0.08, 58), ("heart", 0.71, 0.10, 52), ("cloud", 0.89, 0.15, 48),
+        ("mug", 0.15, 0.47, 64), ("cat", 0.39, 0.45, 80), ("brain", 0.64, 0.47, 68), ("duck", 0.87, 0.49, 58),
+        ("deepseek", 0.11, 0.84, 58), ("clawd", 0.31, 0.85, 60), ("minimax", 0.51, 0.86, 58), ("mistral", 0.71, 0.85, 56), ("pi", 0.89, 0.84, 54),
+    ]
+    @State private var arrived = false
+
+    var body: some View {
+        GeometryReader { area in
+            ForEach(Array(Self.members.enumerated()), id: \.offset) { index, member in
+                Image("bot-\(member.0)").resizable().scaledToFit().frame(width: member.3, height: member.3)
+                    .scaleEffect(arrived ? 1 : 0.6).opacity(arrived ? 1 : 0)
+                    .animation(.spring(duration: 0.5, bounce: 0.35).delay(Double(index) * 0.03), value: arrived)
+                    .position(x: area.size.width * member.1, y: area.size.height * member.2)
+            }
+        }
+        .frame(maxWidth: 350).frame(height: 250)
+        .onAppear { arrived = true }
+        .accessibilityHidden(true)
+    }
+}
+
 /// A step with a title, its content and one main button at the bottom.
 private struct StepPage<Content: View, Action: View>: View {
     let title: String
@@ -183,11 +208,11 @@ private struct StepPage<Content: View, Action: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button(action: back) { RoundIcon(symbol: "chevron.left") }.buttonStyle(.plain).accessibilityLabel("Atrás")
+            Button(action: back) { IconTile(symbol: "chevron.left") }.buttonStyle(.plain).accessibilityLabel("Atrás")
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(title).font(.system(size: 30, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                    Text(detail).foregroundStyle(.secondary).padding(.bottom, 8)
+                    Text(title).font(.ui(.title, .heavy)).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).foregroundStyle(Theme.muted).padding(.bottom, 8)
                     content
                 }
                 .padding(.top, 26)
@@ -216,16 +241,16 @@ private struct ScanStep: View {
             }
             VStack(spacing: 18) {
                 HStack {
-                    Button(action: back) { RoundIcon(symbol: "chevron.left") }.buttonStyle(.plain).accessibilityLabel("Atrás")
+                    Button(action: back) { IconTile(symbol: "chevron.left") }.buttonStyle(.plain).accessibilityLabel("Atrás")
                     Spacer()
                 }
-                Text("Escanea el QR").font(.system(size: 28, weight: .bold))
+                Text("Escanea el QR").font(.ui(.title, .heavy))
                 Spacer()
                 if camera == false {
                     VStack(spacing: 14) {
-                        Image(systemName: "camera.fill").font(.largeTitle).foregroundStyle(Theme.accent)
-                        Text("La cámara no está disponible").font(.headline)
-                        Text("Activa su permiso en Ajustes o pega el enlace.").font(.subheadline).foregroundStyle(.secondary)
+                        Icon("camera.fill").font(.ui(.largeTitle)).foregroundStyle(Theme.accent)
+                        Text("La cámara no está disponible").font(.ui(.headline))
+                        Text("Activa su permiso en Ajustes o pega el enlace.").font(.ui(.subheadline)).foregroundStyle(Theme.muted)
                         Button("Abrir Ajustes") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
                             .buttonStyle(PillButtonStyle())
                     }
@@ -239,7 +264,7 @@ private struct ScanStep: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .panel(14)
                 Button("Pegar el enlace") { pasting = true }.buttonStyle(PillButtonStyle())
             }
             .padding(24)
@@ -260,8 +285,8 @@ private struct ScanStep: View {
 
     private func hint(_ number: Int, _ text: String) -> some View {
         HStack(spacing: 12) {
-            Text("\(number)").font(.footnote.bold()).frame(width: 24, height: 24).background(Theme.action, in: Circle())
-            Text(text).font(.subheadline)
+            Text("\(number)").font(.ui(.footnote, .strong)).frame(width: 24, height: 24).foregroundStyle(Theme.accentInk).background(Theme.accent, in: Theme.shape(7))
+            Text(text).font(.ui(.subheadline))
         }
     }
 
@@ -283,11 +308,11 @@ private struct ScanFrame: View {
             Rectangle().fill(.black.opacity(0.55))
                 .mask {
                     Rectangle().overlay {
-                        RoundedRectangle(cornerRadius: 32, style: .continuous).frame(width: side, height: side).position(center).blendMode(.destinationOut)
+                        Theme.shape(24).frame(width: side, height: side).position(center).blendMode(.destinationOut)
                     }
                     .compositingGroup()
                 }
-            RoundedRectangle(cornerRadius: 32, style: .continuous).strokeBorder(Theme.accent, lineWidth: 3).frame(width: side, height: side).position(center)
+            Theme.shape(24).strokeBorder(Theme.accent, lineWidth: 3).frame(width: side, height: side).position(center)
         }
         .allowsHitTesting(false)
     }

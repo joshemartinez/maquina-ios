@@ -60,7 +60,7 @@ struct AgentsHome: View {
     var body: some View {
         NavigationStack(path: $app.path) {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 22) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     header
                     SearchField(prompt: "Buscar agentes y conversaciones", text: $search)
                     chips
@@ -68,16 +68,17 @@ struct AgentsHome: View {
                     ForEach(app.requests, id: \.request.id) { item in RequestCard(hub: item.hub, request: item.request, showsAgent: true) }
                     content
                 }
-                .padding(.horizontal, 18)
-                .padding(.bottom, 30)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 24)
             }
             .background(Backdrop())
+            .mainBar()
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { for hub in app.hubs { try? await hub.refresh() } }
             .navigationDestination(for: Place.self) { place in PlaceView(place: place) }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
-                case .machines: NavigationStack { MachinesView() }.preferredColorScheme(.dark)
+                case .machines: NavigationStack { MachinesView() }.themed()
                 case .newAgent: NewAgentView()
                 case .newGroup: NewGroupView()
                 }
@@ -87,10 +88,10 @@ struct AgentsHome: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Text("Agentes").font(.system(size: 34, weight: .bold))
+            Text("Agentes").font(.ui(.largeTitle, .heavy)).textCase(Look.shared.isTUI ? .uppercase : nil)
             Spacer()
             Button { sheet = .machines } label: {
-                RoundIcon(symbol: "desktopcomputer").overlay(alignment: .topTrailing) {
+                IconTile(symbol: "desktopcomputer").overlay(alignment: .topTrailing) {
                     StatusDot(color: app.hubs.contains { !$0.isOnline } ? Theme.warn : Theme.good).padding(3)
                 }
             }
@@ -98,7 +99,7 @@ struct AgentsHome: View {
             Menu {
                 Button("Nuevo agente", systemImage: "person.crop.circle.badge.plus") { sheet = .newAgent }
                 Button("Nuevo grupo", systemImage: "person.3") { sheet = .newGroup }
-            } label: { RoundIcon(symbol: "plus") }
+            } label: { IconTile(symbol: "plus") }
             .accessibilityLabel("Crear")
         }
         .buttonStyle(.plain)
@@ -106,19 +107,7 @@ struct AgentsHome: View {
     }
 
     private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Filter.allCases, id: \.self) { option in
-                    Button {
-                        Haptics.tap()
-                        withAnimation(.snappy) { filter = option }
-                    } label: { Text(option.rawValue) }
-                        .buttonStyle(PillButtonStyle(tint: filter == option ? Theme.action : Theme.glass, color: filter == option ? .white : .secondary))
-                        .accessibilityAddTraits(filter == option ? .isSelected : [])
-                }
-            }
-        }
-        .scrollClipDisabled()
+        Segments(options: Filter.allCases.map { ($0, $0.rawValue) }, choice: $filter)
     }
 
     @ViewBuilder
@@ -128,12 +117,12 @@ struct AgentsHome: View {
             case let .offline(reason): ProblemLabel("\(hub.name): \(reason)")
             case .revoked: ProblemLabel("\(hub.name) desvinculó este iPhone. Quítala y escanea un código nuevo.")
             case .connecting where hub.board == nil:
-                HStack(spacing: 10) { ProgressView(); Text("Conectando con \(hub.name)…").foregroundStyle(.secondary) }
+                HStack(spacing: 10) { ProgressView(); Text("Conectando con \(hub.name)…").foregroundStyle(Theme.muted) }
             default: EmptyView()
             }
         }
         if app.hubs.isEmpty {
-            ContentUnavailableView("Computadoras apagadas aquí", systemImage: "desktopcomputer", description: Text("Activa una en «Computadoras»."))
+            Blank("Computadoras apagadas aquí", systemImage: "desktopcomputer", description: Text("Activa una en «Computadoras»."))
         }
     }
 
@@ -149,26 +138,25 @@ struct AgentsHome: View {
                             NavigationLink(value: Place.chat(machine: row.hub.id, agent: row.bot.id, thread: "new")) { Label("Conversación nueva", systemImage: "square.and.pencil") }
                             NavigationLink(value: Place.agent(machine: row.hub.id, id: row.bot.id)) { Label("Ver agente", systemImage: "person.crop.circle") }
                         }
-                    if row.id != rows.last?.id { RowLine(inset: 82) }
                 }
             }
-            .glass(26)
+            .padding(.horizontal, -10)
         } else if filter != .groups, app.hubs.contains(where: { $0.board != nil }) {
-            ContentUnavailableView(search.isEmpty && filter == .all ? "Crea tu primer agente" : "Nada por aquí", systemImage: "sparkles",
+            Blank(search.isEmpty && filter == .all ? "Crea tu primer agente" : "Nada por aquí", systemImage: "sparkles",
                                    description: Text(search.isEmpty && filter == .all ? "Pulsa + y dile a qué se dedica." : "Prueba con otro filtro u otra palabra."))
         }
         if !groups.isEmpty {
-            GlassSection("Grupos") {
+            PanelSection("Grupos") {
                 ForEach(groups, id: \.group.id) { item in
                     NavigationLink(value: Place.group(machine: item.hub.id, id: item.group.id)) { groupRow(item.hub, item.group) }.buttonStyle(.plain)
                     if item.group.id != groups.last?.group.id { RowLine(inset: 82) }
                 }
             }
         } else if filter == .groups {
-            ContentUnavailableView("Sin grupos", systemImage: "person.3", description: Text("Reúne a varios agentes en una misma conversación con el botón +."))
+            Blank("Sin grupos", systemImage: "person.3", description: Text("Reúne a varios agentes en una misma conversación con el botón +."))
         }
         if !threads.isEmpty {
-            GlassSection("Conversaciones recientes") {
+            PanelSection("Conversaciones recientes") {
                 ForEach(threads, id: \.thread.id) { item in
                     NavigationLink(value: Place.chat(machine: item.hub.id, agent: item.thread.agent, thread: item.thread.id)) { threadRow(item.hub, item.thread) }.buttonStyle(.plain)
                     if item.thread.id != threads.last?.thread.id { RowLine(inset: 58) }
@@ -180,32 +168,32 @@ struct AgentsHome: View {
     private func agentRow(_ row: Row) -> some View {
         let bot = row.bot
         return HStack(spacing: 14) {
-            AgentPicture(hub: row.hub, agent: bot.id, size: 52)
+            AgentPicture(hub: row.hub, agent: bot.id, size: 46)
                 .overlay(alignment: .bottomTrailing) {
-                    StatusDot(color: bot.statusColor, pulsing: bot.isWorking).padding(2.5).background(Theme.background, in: Circle())
+                    if bot.waiting > 0 || bot.isWorking { StatusDot(color: bot.statusColor, pulsing: bot.isWorking).padding(2.5).background(Theme.background, in: Circle()) }
                 }
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
-                    Text(bot.name).font(.headline).lineLimit(1)
+                    Text(bot.name).font(.ui(.headline)).lineLimit(1)
                     Spacer()
-                    Text(When.short(bot.last?.at ?? 0)).font(.caption).foregroundStyle(.tertiary)
+                    Text(When.short(bot.last?.at ?? 0)).font(.ui(.caption)).foregroundStyle(Theme.faint)
                 }
                 HStack(alignment: .top) {
                     Group {
                         if bot.waiting > 0 || bot.isWorking {
                             Text(bot.statusLabel).foregroundStyle(bot.statusColor)
                         } else {
-                            Text(preview(bot)).foregroundStyle(.secondary)
+                            Text(preview(bot)).foregroundStyle(Theme.muted)
                         }
                     }
-                    .font(.subheadline).lineLimit(2)
+                    .font(.ui(.subheadline)).lineLimit(2)
                     Spacer(minLength: 6)
                     if hasUnread(row.hub, bot) { Circle().fill(Theme.accent).frame(width: 9, height: 9).padding(.top, 5) }
                 }
-                if app.hubs.count > 1 { Label(row.hub.name, systemImage: "desktopcomputer").font(.caption2).foregroundStyle(.tertiary) }
+                if app.hubs.count > 1 { IconLabel(row.hub.name, systemImage: "desktopcomputer").font(.ui(.caption2)).foregroundStyle(Theme.faint) }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, 10).padding(.vertical, 9)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -219,12 +207,12 @@ struct AgentsHome: View {
         HStack(spacing: 14) {
             GroupPicture(hub: hub, members: group.members, size: 52)
             VStack(alignment: .leading, spacing: 3) {
-                Text(group.name).font(.headline).lineLimit(1)
-                Text(group.members.compactMap { hub.bot($0)?.name }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                Text(group.name).font(.ui(.headline)).lineLimit(1)
+                Text(group.members.compactMap { hub.bot($0)?.name }.joined(separator: ", ")).font(.ui(.subheadline)).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer()
             if group.unread { Circle().fill(Theme.accent).frame(width: 9, height: 9) }
-            Text(When.short(group.at)).font(.caption).foregroundStyle(.tertiary)
+            Text(When.short(group.at)).font(.ui(.caption)).foregroundStyle(Theme.faint)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .contentShape(Rectangle())
@@ -235,12 +223,12 @@ struct AgentsHome: View {
             AgentPicture(hub: hub, agent: thread.agent, size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(thread.title).lineLimit(1)
-                Text(hub.bot(thread.agent)?.name ?? "").font(.footnote).foregroundStyle(.secondary)
+                Text(hub.bot(thread.agent)?.name ?? "").font(.ui(.footnote)).foregroundStyle(Theme.muted)
             }
             Spacer()
             if thread.status == "working" { ProgressView().controlSize(.small) }
             if thread.unread { Circle().fill(Theme.accent).frame(width: 9, height: 9) }
-            Text(When.short(thread.updatedAt)).font(.caption).foregroundStyle(.tertiary)
+            Text(When.short(thread.updatedAt)).font(.ui(.caption)).foregroundStyle(Theme.faint)
         }
         .padding(.horizontal, 14).padding(.vertical, 11)
         .contentShape(Rectangle())
@@ -263,7 +251,7 @@ struct PlaceView: View {
     }
 
     private var gone: some View {
-        ContentUnavailableView("Esa computadora no está conectada", systemImage: "desktopcomputer").background(Backdrop())
+        Blank("Esa computadora no está conectada", systemImage: "desktopcomputer").background(Backdrop())
     }
 }
 
@@ -298,10 +286,10 @@ struct RequestCard: View {
             HStack(spacing: 10) {
                 if showsAgent {
                     AgentPicture(hub: hub, agent: request.agent, size: 28)
-                    Text(hub.bot(request.agent)?.name ?? "Un agente").font(.subheadline.weight(.semibold))
+                    Text(hub.bot(request.agent)?.name ?? "Un agente").font(.ui(.subheadline, .strong))
                 }
-                Label(request.kind == "approve" ? "Pide permiso" : "Te pregunta", systemImage: "hand.raised.fill")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.warn)
+                IconLabel(request.kind == "approve" ? "Pide permiso" : "Te pregunta", systemImage: "hand.raised.fill")
+                    .font(.ui(.subheadline, .medium)).foregroundStyle(Theme.warn)
                 Spacer(minLength: 0)
                 if busy { ProgressView().controlSize(.small) }
             }
@@ -310,23 +298,23 @@ struct RequestCard: View {
                 Button {
                     withAnimation(.snappy) { showsDetails.toggle() }
                 } label: {
-                    Label(showsDetails ? "Ocultar detalles" : "Ver detalles", systemImage: showsDetails ? "chevron.up" : "chevron.down").font(.footnote.weight(.medium))
+                    IconLabel(showsDetails ? "Ocultar detalles" : "Ver detalles", systemImage: showsDetails ? "chevron.up" : "chevron.down").font(.ui(.footnote, .medium))
                 }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .buttonStyle(.plain).foregroundStyle(Theme.muted)
                 if showsDetails {
                     ScrollView {
-                        Text(verbatim: details).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(verbatim: details).font(.ui(.caption, mono: true)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 190).padding(10).background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 14))
+                    .frame(maxHeight: 190).padding(10).panel(9, fill: Theme.background)
                 }
             }
             if request.desktopOnly {
-                Label("Se aprueba en la computadora", systemImage: "desktopcomputer").font(.footnote).foregroundStyle(.secondary)
+                IconLabel("Se aprueba en la computadora", systemImage: "desktopcomputer").font(.ui(.footnote)).foregroundStyle(Theme.muted)
             } else if request.kind == "approve" {
                 HStack(spacing: 8) {
-                    Button("Permitir") { send(AnswerRequest(id: request.id, allow: true)) }.buttonStyle(PillButtonStyle(tint: Theme.action))
+                    Button("Permitir") { send(AnswerRequest(id: request.id, allow: true)) }.buttonStyle(PillButtonStyle(kind: .primary))
                     if request.always { Button("Siempre") { send(AnswerRequest(id: request.id, allow: true, always: true)) }.buttonStyle(PillButtonStyle()) }
-                    Button("Rechazar") { send(AnswerRequest(id: request.id, allow: false)) }.buttonStyle(PillButtonStyle(color: Theme.bad))
+                    Button("Rechazar") { send(AnswerRequest(id: request.id, allow: false)) }.buttonStyle(PillButtonStyle(kind: .danger))
                 }
             } else {
                 ForEach(Array(request.options.enumerated()), id: \.offset) { _, option in
@@ -334,17 +322,17 @@ struct RequestCard: View {
                         .buttonStyle(PillButtonStyle())
                 }
                 HStack {
-                    TextField("Tu respuesta", text: $draft, axis: .vertical).padding(.horizontal, 14).padding(.vertical, 9).glass(19)
-                    Button { send(AnswerRequest(id: request.id, text: draft)) } label: { RoundIcon(symbol: "arrow.up", size: 38, tint: Theme.action) }
+                    TextField("Tu respuesta", text: $draft, axis: .vertical).padding(.horizontal, 14).padding(.vertical, 9).panel(10, fill: Theme.raised)
+                    Button { send(AnswerRequest(id: request.id, text: draft)) } label: { IconTile(symbol: "arrow.up", size: 38, kind: .primary) }
                         .buttonStyle(.plain).accessibilityLabel("Responder")
                         .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.warn) }
+            if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(Theme.warn) }
         }
-        .padding(16)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glass(24, tint: Theme.warn.opacity(0.13))
+        .panel(12, fill: Theme.warn.opacity(0.09), line: Theme.warn.opacity(0.35))
         .disabled(busy)
     }
 

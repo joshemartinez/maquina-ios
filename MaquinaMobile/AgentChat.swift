@@ -304,8 +304,8 @@ struct AgentChatScreen: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) { conversation }
-                .padding(.horizontal, 18).padding(.vertical, 14)
+            LazyVStack(alignment: .leading, spacing: 16) { conversation }
+                .padding(.horizontal, 14).padding(.vertical, 14)
         }
         .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.interactively)
@@ -346,8 +346,8 @@ struct AgentChatScreen: View {
                 HStack(spacing: 10) {
                     AgentPicture(hub: chat.hub, agent: chat.agent, size: 34)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(chat.name).font(.headline).lineLimit(1)
-                        Text(chat.title ?? (chat.hub.isOnline ? chat.bot?.statusLabel ?? "" : chat.hub.linkLabel)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(chat.name).font(.ui(.headline)).lineLimit(1)
+                        Text(chat.title ?? (chat.hub.isOnline ? chat.bot?.statusLabel ?? "" : chat.hub.linkLabel)).font(.ui(.caption)).foregroundStyle(Theme.muted).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: 230, alignment: .leading)
@@ -379,9 +379,10 @@ struct AgentChatScreen: View {
                         Button("Eliminar", systemImage: "trash", role: .destructive) { deleting = true }
                     }
                 }
-            } label: { Image(systemName: "ellipsis") }
+            } label: { IconTile(symbol: "ellipsis", size: 36) }
             .accessibilityLabel("Opciones")
         }
+        .flat()
     }
 
     @ViewBuilder
@@ -410,8 +411,8 @@ struct AgentChatScreen: View {
     private var greeting: some View {
         VStack(spacing: 14) {
             AgentPicture(hub: chat.hub, agent: chat.agent, size: 96)
-            Text("Hola, soy \(chat.name)").font(.title2.bold())
-            if let role = chat.bot?.role, !role.isEmpty { Text(role).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+            Text("Hola, soy \(chat.name)").font(.ui(.title2, .strong))
+            if let role = chat.bot?.role, !role.isEmpty { Text(role).foregroundStyle(Theme.muted).multilineTextAlignment(.center) }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 70)
@@ -431,9 +432,9 @@ struct AgentChatScreen: View {
                 if message.queued { Button("Quitar de la cola", systemImage: "xmark", role: .destructive) { chat.manage("unqueue", message: message.id) } }
             }
         case "out" where !message.quiet:
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 9) {
                 if let work = message.work { WorkRow(steps: work.steps, since: nil, ms: work.ms) }
-                MarkdownView(blocks: chat.blocks(message)).textSelection(.enabled)
+                MarkdownView(blocks: chat.blocks(message)).textSelection(.enabled).botBubble()
                 FileStrip(hub: chat.hub, owner: "agent", id: chat.agent, thread: chat.thread, message: message.id, files: message.files)
                 ReplyActions(text: message.text, at: message.at) { chat.branch(from: message.id) }
             }
@@ -457,10 +458,10 @@ struct UserMessage: View {
         VStack(alignment: .trailing, spacing: 6) {
             if !text.isEmpty {
                 Text(verbatim: text).font(ChatStyle.body).textSelection(.enabled)
-                    .padding(.horizontal, 16).padding(.vertical, 11)
-                    .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .padding(.horizontal, 15).padding(.vertical, 10)
+                    .background(Theme.line, in: Theme.shape(16))
             }
-            Text(caption).font(.caption).foregroundStyle(.tertiary)
+            Text(caption).font(.ui(.caption)).foregroundStyle(Theme.faint)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.leading, 44)
@@ -476,10 +477,10 @@ private struct Note: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { withAnimation(.snappy) { open.toggle() } } label: {
-                Label(text, systemImage: symbol).font(.footnote).foregroundStyle(.secondary).lineLimit(open ? nil : 2).multilineTextAlignment(.leading)
+                IconLabel(text, systemImage: symbol).font(.ui(.footnote)).foregroundStyle(Theme.muted).lineLimit(open ? nil : 2).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
-            if open, let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(.secondary).padding(12).glass(14) }
+            if open, let detail { Text(verbatim: detail).font(.ui(.footnote)).foregroundStyle(Theme.muted).padding(12).panel(10) }
         }
     }
 }
@@ -496,14 +497,14 @@ private struct ReplyActions: View {
                 UIPasteboard.general.string = text
                 copied = true
                 Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
-            } label: { Image(systemName: copied ? "checkmark" : "square.on.square") }
+            } label: { Icon(copied ? "checkmark" : "square.on.square") }
             .accessibilityLabel("Copiar respuesta")
-            ShareLink(item: text) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Compartir")
-            Button(action: branch) { Image(systemName: "arrow.triangle.branch") }.accessibilityLabel("Continuar aparte desde aquí")
-            Text(When.long(at)).font(.caption).foregroundStyle(.tertiary)
+            ShareLink(item: text) { Icon("square.and.arrow.up") }.accessibilityLabel("Compartir")
+            Button(action: branch) { Icon("arrow.triangle.branch") }.accessibilityLabel("Continuar aparte desde aquí")
+            Text(When.long(at)).font(.ui(.caption)).foregroundStyle(Theme.faint)
         }
         .font(.system(size: 15))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.muted)
         .buttonStyle(.plain)
     }
 }
@@ -516,7 +517,7 @@ struct WorkRow: View {
     @State private var open = false
     @State private var all = false
 
-    private var count: String { steps.count == 1 ? "1 herramienta" : "\(steps.count) herramientas" }
+    private var count: String { steps.count == 1 ? "1 paso" : "\(steps.count) pasos" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -530,11 +531,11 @@ struct WorkRow: View {
                             Text("Trabajando \(When.duration(now.date.timeIntervalSince1970 * 1000 - since))" + (steps.isEmpty ? "" : " · \(count)"))
                         }
                     } else {
-                        Text("Trabajó \(When.duration(ms ?? 0)) · \(count)")
+                        Text("\(count) · \(When.duration(ms ?? 0))")
                     }
-                    if !steps.isEmpty { Image(systemName: "chevron.down").font(.caption2.bold()).rotationEffect(.degrees(open ? 180 : 0)) }
+                    if !steps.isEmpty { Icon("chevron.right").font(.ui(.caption2, .strong)).rotationEffect(.degrees(open ? 90 : 0)) }
                 }
-                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                .font(.ui(.subheadline)).monospacedDigit().foregroundStyle(Theme.muted)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -542,7 +543,7 @@ struct WorkRow: View {
             if open {
                 tree
             } else if since != nil, let last = steps.last {
-                pill(WorkStep(last), done: false).transition(.opacity)
+                line(WorkStep(last), done: false).beside().transition(.opacity)
             }
         }
     }
@@ -551,33 +552,36 @@ struct WorkRow: View {
         let shown = all ? steps : Array(steps.suffix(12))
         return VStack(alignment: .leading, spacing: 7) {
             if shown.count < steps.count {
-                Button("Ver las \(steps.count)") { withAnimation(.snappy) { all = true } }.font(.footnote.weight(.medium)).buttonStyle(.plain).foregroundStyle(Theme.accent).padding(.leading, 26)
+                Button("Ver las \(steps.count)") { withAnimation(.snappy) { all = true } }.font(.ui(.footnote, .medium)).buttonStyle(.plain).foregroundStyle(Theme.accent)
             }
             ForEach(Array(shown.enumerated()), id: \.offset) { index, step in
-                HStack(spacing: 8) {
-                    VStack(spacing: 0) {
-                        Rectangle().fill(index == 0 ? .clear : Theme.tool.opacity(0.6)).frame(width: 1.5)
-                        Circle().fill(Theme.tool).frame(width: 7, height: 7)
-                        Rectangle().fill(index == shown.count - 1 ? .clear : Theme.tool.opacity(0.6)).frame(width: 1.5)
-                    }
-                    .frame(width: 14)
-                    pill(WorkStep(step), done: since == nil || index < shown.count - 1)
-                }
-                .fixedSize(horizontal: false, vertical: true)
+                line(WorkStep(step), done: since == nil || index < shown.count - 1)
             }
         }
+        .beside()
     }
 
-    private func pill(_ step: WorkStep, done: Bool) -> some View {
-        HStack(spacing: 9) {
-            Image(systemName: step.symbol).font(.footnote).foregroundStyle(Theme.good).frame(width: 18)
-            Text(step.name).font(.subheadline.weight(.semibold)).lineLimit(1).layoutPriority(1)
-            if !step.detail.isEmpty { Text(step.detail).font(.footnote.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
-            Spacer(minLength: 0)
-            if done { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(Theme.good.opacity(0.8)) }
+    private func line(_ step: WorkStep, done: Bool) -> some View {
+        HStack(spacing: 8) {
+            Icon(step.symbol).font(.system(size: 12)).foregroundStyle(done ? Theme.faint : Theme.accent).frame(width: 16)
+            Text(step.name).font(.ui(.caption, .strong, mono: true)).foregroundStyle(done ? Theme.muted : Theme.text).lineLimit(1).layoutPriority(1)
+            if !step.detail.isEmpty { Text(step.detail).font(.ui(.caption, mono: true)).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.middle) }
         }
-        .padding(.horizontal, 13).frame(minHeight: 38)
-        .glass(19, tint: Theme.tool.opacity(0.22))
+        .frame(minHeight: 20)
+    }
+}
+
+private extension View {
+    /// Hangs from a thin line, like the steps of an agent on the computer.
+    func beside() -> some View {
+        padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(Theme.line).frame(width: 1) }.padding(.leading, 6)
+    }
+}
+
+extension View {
+    /// What an agent says.
+    func botBubble() -> some View {
+        padding(.horizontal, 15).padding(.vertical, 12).background(Theme.card, in: Theme.shape(16))
     }
 }
 
@@ -618,16 +622,16 @@ private struct FileTile: View {
     var body: some View {
         Button { Task { await open() } } label: {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill().frame(width: 190, height: 150).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                Image(uiImage: image).resizable().scaledToFill().frame(width: 190, height: 150).clipShape(Theme.shape(12))
             } else {
                 HStack(spacing: 10) {
-                    if loading { ProgressView() } else { Image(systemName: isPicture ? "photo" : "doc.fill").foregroundStyle(Theme.accent) }
+                    if loading { ProgressView() } else { Icon(isPicture ? "photo" : "doc.fill").foregroundStyle(Theme.accent) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(file.name).font(.subheadline.weight(.medium)).lineLimit(1)
-                        Text(problem ?? ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file)).font(.caption).foregroundStyle(problem == nil ? .secondary : Theme.warn)
+                        Text(file.name).font(.ui(.subheadline, .medium)).lineLimit(1)
+                        Text(problem ?? ByteCountFormatter.string(fromByteCount: Int64(file.size), countStyle: .file)).font(.ui(.caption)).foregroundStyle(problem == nil ? Theme.muted : Theme.warn)
                     }
                 }
-                .padding(.horizontal, 14).frame(maxWidth: 240, minHeight: 54).glass(18)
+                .padding(.horizontal, 14).frame(maxWidth: 240, minHeight: 54).panel(12)
             }
         }
         .buttonStyle(.plain)
@@ -677,7 +681,7 @@ struct AgentComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.warn).padding(.horizontal, 12) }
+            if let problem { Text(problem).font(.ui(.footnote)).foregroundStyle(Theme.warn).padding(.horizontal, 12) }
             if !files.isEmpty { attachments }
             HStack(alignment: .bottom, spacing: 8) {
                 Menu {
@@ -686,7 +690,7 @@ struct AgentComposer: View {
                     if UIPasteboard.general.hasImages {
                         Button("Pegar imagen", systemImage: "doc.on.clipboard") { if let image = UIPasteboard.general.image, let file = Draft.photo(image) { files.append(file) } }
                     }
-                } label: { RoundIcon(symbol: "plus") }
+                } label: { IconTile(symbol: "plus") }
                 .accessibilityLabel("Adjuntar")
                 TextField(dictation.listening ? "Te escucho…" : "Escribe a \(name)", text: $draft, axis: .vertical)
                     .font(ChatStyle.body).lineLimit(1...7).focused($focused).padding(.vertical, 10)
@@ -694,8 +698,7 @@ struct AgentComposer: View {
             }
         }
         .padding(7)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .glass(28)
+        .panel(16)
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 6, matching: .images)
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in add(result) }
         .onChange(of: photos) { _, items in
@@ -719,12 +722,12 @@ struct AgentComposer: View {
                         if let image = file.thumbnail {
                             Image(uiImage: image).resizable().scaledToFill()
                         } else {
-                            VStack(spacing: 4) { Image(systemName: "doc.fill"); Text(file.name).font(.caption2).lineLimit(1) }.padding(6)
+                            VStack(spacing: 4) { Icon("doc.fill"); Text(file.name).font(.ui(.caption2)).lineLimit(1) }.padding(6)
                         }
                     }
-                    .frame(width: 66, height: 66).glass(16).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(width: 66, height: 66).panel(10).clipShape(Theme.shape(10))
                     .overlay(alignment: .topTrailing) {
-                        Button { files.removeAll { $0.id == file.id } } label: { Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.7)).padding(4) }
+                        Button { files.removeAll { $0.id == file.id } } label: { Icon("xmark.circle.fill").foregroundStyle(Theme.text).background(Theme.card, in: Circle()).padding(4) }
                             .buttonStyle(.plain).accessibilityLabel("Quitar \(file.name)")
                     }
                 }
@@ -741,17 +744,17 @@ struct AgentComposer: View {
                     Button("Interrumpir y enviar", systemImage: "bolt.fill") { submit("now") }
                     Button("Poner en cola", systemImage: "clock") { submit("queue") }
                 }
-            } label: { RoundIcon(symbol: "arrow.up", tint: Theme.action) } primaryAction: { submit("soft") }
+            } label: { IconTile(symbol: "arrow.up", kind: .primary) } primaryAction: { submit("soft") }
             .accessibilityLabel("Enviar")
         } else if running, !dictation.listening {
-            Button(action: onStop) { RoundIcon(symbol: "stop.fill") }.buttonStyle(.plain).accessibilityLabel("Parar")
+            Button(action: onStop) { IconTile(symbol: "stop.fill") }.buttonStyle(.plain).accessibilityLabel("Parar")
         } else {
             Button {
                 if dictation.listening { dictation.stop() } else { dictation.start(after: draft) }
-            } label: { RoundIcon(symbol: dictation.listening ? "waveform" : "mic.fill", tint: dictation.listening ? Theme.action : Theme.glassStrong) }
+            } label: { IconTile(symbol: dictation.listening ? "waveform" : "mic.fill", kind: dictation.listening ? .primary : .plain) }
                 .buttonStyle(.plain).accessibilityLabel(dictation.listening ? "Dejar de dictar" : "Dictar")
             if let onVoice, !dictation.listening {
-                Button(action: onVoice) { RoundIcon(symbol: "waveform", tint: Theme.action) }.buttonStyle(.plain).accessibilityLabel("Conversar en voz alta")
+                Button(action: onVoice) { IconTile(symbol: "waveform", kind: .primary) }.buttonStyle(.plain).accessibilityLabel("Conversar en voz alta")
             }
         }
     }
@@ -822,14 +825,14 @@ struct GroupChatScreen: View {
             LazyVStack(alignment: .leading, spacing: 18) {
                 if let page {
                     if page.messages.isEmpty {
-                        ContentUnavailableView("Empieza la conversación", systemImage: "person.3", description: Text("Escribe a todos, o a uno con @nombre."))
+                        Blank("Empieza la conversación", systemImage: "person.3", description: Text("Escribe a todos, o a uno con @nombre."))
                     }
                     ForEach(page.messages) { row($0) }
                     ForEach(page.working, id: \.self) { agent in
                         HStack(spacing: 10) {
                             AgentPicture(hub: hub, agent: agent, size: 28)
                             ProgressView().controlSize(.small)
-                            Text("\(hub.bot(agent)?.name ?? "Un agente") está trabajando").font(.subheadline).foregroundStyle(.secondary)
+                            Text("\(hub.bot(agent)?.name ?? "Un agente") está trabajando").font(.ui(.subheadline)).foregroundStyle(Theme.muted)
                         }
                     }
                     ForEach((hub.board?.requests ?? []).filter { page.members.contains($0.agent) }) { RequestCard(hub: hub, request: $0, showsAgent: true) }
@@ -856,8 +859,8 @@ struct GroupChatScreen: View {
                 HStack(spacing: 10) {
                     if let info { GroupPicture(hub: hub, members: info.members, size: 34) }
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(info?.name ?? "Grupo").font(.headline).lineLimit(1)
-                        Text("\(info?.members.count ?? 0) agentes").font(.caption).foregroundStyle(.secondary)
+                        Text(info?.name ?? "Grupo").font(.ui(.headline)).lineLimit(1)
+                        Text("\(info?.members.count ?? 0) agentes").font(.ui(.caption)).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -885,13 +888,13 @@ struct GroupChatScreen: View {
             HStack(alignment: .top, spacing: 12) {
                 AgentPicture(hub: hub, agent: message.from, size: 32)
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack { Text(hub.bot(message.from)?.name ?? "Maquina").font(.subheadline.weight(.semibold)); Text(When.short(message.at)).font(.caption).foregroundStyle(.tertiary) }
-                    MarkdownView(blocks: Markdown.parse(message.text)).textSelection(.enabled)
+                    HStack { Text(hub.bot(message.from)?.name ?? "Maquina").font(.ui(.subheadline, .strong)); Text(When.short(message.at)).font(.ui(.caption)).foregroundStyle(Theme.faint) }
+                    MarkdownView(blocks: Markdown.parse(message.text)).textSelection(.enabled).botBubble()
                     FileStrip(hub: hub, owner: "group", id: group, message: message.id, files: message.files)
                 }
             }
         } else {
-            Text(message.text).font(.footnote).foregroundStyle(message.kind == "error" ? Theme.warn : .secondary).frame(maxWidth: .infinity)
+            Text(message.text).font(.ui(.footnote)).foregroundStyle(message.kind == "error" ? Theme.warn : Theme.muted).frame(maxWidth: .infinity)
         }
     }
 

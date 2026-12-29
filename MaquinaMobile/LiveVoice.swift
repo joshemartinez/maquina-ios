@@ -131,41 +131,28 @@ final class LiveVoice {
     }
 }
 
-/// A living sphere of light.
-struct Orb: View {
+/// The voice as thin bars of the accent colour, moving with who speaks.
+struct VoiceBars: View {
     let level: Double
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 40, paused: still || !active)) { timeline in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: still || !active)) { timeline in
             let time = still ? 0 : timeline.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
-                let side = min(size.width, size.height)
-                let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let radius = side * 0.29 * (1 + 0.05 * level * sin(time * 2.4))
-                context.drawLayer { glow in
-                    glow.addFilter(.blur(radius: side * 0.06))
-                    glow.fill(Path(ellipseIn: Self.circle(center, radius * (1.05 + 0.13 * level))), with: .color(Theme.action.opacity(0.75)))
-                }
-                context.clip(to: Path(ellipseIn: Self.circle(center, radius)))
-                context.fill(Path(ellipseIn: Self.circle(center, radius)), with: .radialGradient(
-                    Gradient(colors: [Color(red: 0.72, green: 0.63, blue: 1), Theme.action, Color(red: 0.12, green: 0.07, blue: 0.42)]),
-                    center: CGPoint(x: center.x - radius * 0.3, y: center.y - radius * 0.4), startRadius: 0, endRadius: radius * 1.7))
-                context.addFilter(.blur(radius: side * 0.05))
-                let lights: [(Color, Double, Double)] = [(Color(red: 0.98, green: 0.62, blue: 0.95), 0.7, 0), (Color(red: 0.45, green: 0.72, blue: 1), -0.9, 2.1), (.white, 0.5, 4.2)]
-                for (color, speed, offset) in lights {
-                    let angle = time * speed * (0.6 + level) + offset
-                    let spot = CGPoint(x: center.x + cos(angle) * radius * 0.52, y: center.y + sin(angle * 1.3) * radius * 0.5)
-                    context.fill(Path(ellipseIn: Self.circle(spot, radius * 0.42)), with: .color(color.opacity(0.42)))
+                let count = 40, step = 6.0, left = (size.width - Double(count) * step) / 2
+                for index in 0..<count {
+                    let x = Double(index)
+                    let wave = abs(sin(time * 5.1 + x * 0.55) * sin(time * 2.3 + x * 0.21))
+                    let loud = active ? level * wave * sin(.pi * (x + 0.5) / Double(count)) : 0
+                    let height = 3 + loud * (size.height - 3)
+                    let bar = CGRect(x: left + x * step, y: (size.height - height) / 2, width: 3, height: height)
+                    context.fill(Path(roundedRect: bar, cornerRadius: Theme.radius(1.5)), with: .color(Theme.accent.opacity(0.35 + loud * 0.65)))
                 }
             }
         }
         .accessibilityHidden(true)
-    }
-
-    private static func circle(_ center: CGPoint, _ radius: Double) -> CGRect {
-        CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
     }
 }
 
@@ -192,34 +179,35 @@ struct LiveVoiceScreen: View {
         ZStack {
             Backdrop()
             VStack(spacing: 24) {
-                HStack(spacing: 10) {
-                    AgentPicture(hub: chat.hub, agent: chat.agent, size: 30)
-                    Text(chat.name).font(.headline)
-                }
-                .padding(.leading, 7).padding(.trailing, 16).padding(.vertical, 7)
-                .glass(22)
                 Spacer()
-                Button { live.tap() } label: { Orb(level: level, active: live.phase != .paused).frame(width: 290, height: 290) }
+                Button { live.tap() } label: {
+                    VStack(spacing: 18) {
+                        AgentPicture(hub: chat.hub, agent: chat.agent, size: 168)
+                        Text(chat.name).font(.ui(.title2, .strong))
+                        VoiceBars(level: level, active: live.phase != .paused).frame(width: 250, height: 44)
+                    }
+                    .contentShape(Rectangle())
+                }
                     .buttonStyle(.plain)
                     .animation(.smooth, value: level)
                     .accessibilityLabel(live.phase == .speaking ? "Interrumpir" : "Pausar o seguir")
-                Text(live.label).font(.title3.weight(.medium)).multilineTextAlignment(.center).lineLimit(4).contentTransition(.opacity)
+                Text(live.label).font(.ui(.body)).foregroundStyle(Theme.muted).multilineTextAlignment(.center).lineLimit(4).contentTransition(.opacity)
                 if live.phase == .speaking {
-                    ScrollView { Text(live.said).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: .infinity) }.frame(maxHeight: 130)
+                    ScrollView { Text(live.said).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity) }.frame(maxHeight: 130)
                 }
                 if live.phase == .thinking, let request = chat.page?.requests.first { RequestCard(hub: chat.hub, request: request) }
                 if let problem = chat.problem { ProblemLabel(problem) }
                 Spacer()
                 HStack(spacing: 30) {
-                    Button { live.tap() } label: { RoundIcon(symbol: live.phase == .paused ? "mic.slash.fill" : "mic.fill", size: 62) }
+                    Button { live.tap() } label: { IconTile(symbol: live.phase == .paused ? "mic.slash.fill" : "mic.fill", size: 58) }
                         .accessibilityLabel(live.phase == .paused ? "Seguir" : "Pausar")
-                    Button { dismiss() } label: { RoundIcon(symbol: "xmark", size: 62, tint: Theme.bad.opacity(0.75)) }.accessibilityLabel("Terminar")
+                    Button { dismiss() } label: { IconTile(symbol: "xmark", size: 58, kind: .danger) }.accessibilityLabel("Terminar")
                 }
                 .buttonStyle(.plain)
             }
             .padding(24)
         }
-        .preferredColorScheme(.dark)
+        .themed()
         .onAppear { live.start() }
         .onDisappear { live.stop() }
     }

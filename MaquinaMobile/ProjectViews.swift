@@ -130,18 +130,18 @@ struct ProjectScreen: View {
 
 private func lineCounts(added: Int?, removed: Int?) -> some View {
     HStack(spacing: 4) {
-        if let added { Text("+\(added)").foregroundStyle(.green) }
-        if let removed { Text("−\(removed)").foregroundStyle(.red) }
+        if let added { Text("+\(added)").foregroundStyle(Theme.good) }
+        if let removed { Text("−\(removed)").foregroundStyle(Theme.bad) }
     }
-    .font(.caption.weight(.medium).monospacedDigit())
+    .font(.ui(.caption, .medium).monospacedDigit())
 }
 
 private func letterColor(_ letter: String) -> Color {
     switch letter {
-    case "A", "?": .green
-    case "D": .red
-    case "U": .orange
-    case "R": .blue
+    case "A", "?": Theme.good
+    case "D": Theme.bad
+    case "U": Theme.warn
+    case "R": Theme.accent
     default: .yellow
     }
 }
@@ -149,13 +149,13 @@ private func letterColor(_ letter: String) -> Color {
 private func fileRow(name: String, folder: String, letter: String, added: Int?, removed: Int?) -> some View {
     HStack(spacing: 10) {
         Text(letter)
-            .font(.caption.weight(.bold).monospaced())
+            .font(.ui(.caption, .heavy, mono: true))
             .foregroundStyle(letterColor(letter))
             .frame(width: 22, height: 22)
-            .background(letterColor(letter).opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+            .background(letterColor(letter).opacity(0.15), in: Theme.shape(6))
         VStack(alignment: .leading, spacing: 2) {
-            Text(name).font(.body).lineLimit(1)
-            if !folder.isEmpty { Text(folder).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head) }
+            Text(name).font(.ui(.body)).lineLimit(1)
+            if !folder.isEmpty { Text(folder).font(.ui(.caption)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.head) }
         }
         Spacer(minLength: 8)
         lineCounts(added: added, removed: removed)
@@ -182,11 +182,11 @@ struct GitChangesView: View {
     var body: some View {
         List {
             if let problem = model.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                IconLabel(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warn)
             }
             if let git = model.git {
                 if !git.isRepo {
-                    ContentUnavailableView("Sin repositorio git", systemImage: "arrow.triangle.branch",
+                    Blank("Sin repositorio git", systemImage: "arrow.triangle.branch",
                                            description: Text("La carpeta de esta terminal no está bajo control de versiones."))
                 } else {
                     Section {
@@ -198,14 +198,14 @@ struct GitChangesView: View {
                             }
                         }
                         if let operation = git.operation, !operation.isEmpty {
-                            Label("Hay un \(operation) en curso", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            IconLabel("Hay un \(operation) en curso", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warn)
                         }
                     }
                     let conflicts = git.files.filter(\.conflicted)
                     let staged = git.files.filter { $0.staged }
                     let changed = git.files.filter { ($0.unstaged || $0.untracked) && !$0.conflicted }
                     if git.files.isEmpty {
-                        ContentUnavailableView("Todo confirmado", systemImage: "checkmark.circle", description: Text("No hay cambios sin confirmar."))
+                        Blank("Todo confirmado", systemImage: "checkmark.circle", description: Text("No hay cambios sin confirmar."))
                     }
                     section("Conflictos", conflicts)
                     section("Preparados", staged)
@@ -215,7 +215,7 @@ struct GitChangesView: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .nightList()
+        .pageList()
         .navigationTitle("Control de código")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load() }
@@ -225,7 +225,7 @@ struct GitChangesView: View {
     @ViewBuilder
     private func section(_ title: String, _ files: [GitFile]) -> some View {
         if !files.isEmpty {
-            Section("\(title) · \(files.count)") {
+            Section(titled: "\(title) · \(files.count)") {
                 ForEach(files) { file in
                     NavigationLink(value: ProjectRoute.diff(tab: tab, pane: pane, path: file.path, turn: nil)) {
                         fileRow(name: file.name, folder: file.folder, letter: file.letter, added: file.added, removed: file.removed)
@@ -250,13 +250,13 @@ struct DiffScreen: View {
         Group {
             if let lines {
                 if lines.isEmpty {
-                    ContentUnavailableView("Sin diferencias", systemImage: "equal.circle")
+                    Blank("Sin diferencias", systemImage: "equal.circle")
                 } else {
                     ScrollView([.vertical, .horizontal]) {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(lines) { line in
                                 Text(line.text.isEmpty ? " " : line.text)
-                                    .font(.system(size: 12, design: .monospaced))
+                                    .font(.ui(.caption, mono: true))
                                     .foregroundStyle(line.color)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 1)
@@ -268,7 +268,7 @@ struct DiffScreen: View {
                     }
                 }
             } else if let problem {
-                ContentUnavailableView("No se pudo cargar", systemImage: "exclamationmark.triangle", description: Text(problem))
+                Blank("No se pudo cargar", systemImage: "exclamationmark.triangle", description: Text(problem))
             } else {
                 ProgressView()
             }
@@ -304,18 +304,18 @@ struct DiffLine: Identifiable, Hashable {
 
     var color: Color {
         switch kind {
-        case "+": Color(red: 0.55, green: 0.92, blue: 0.6)
-        case "-": Color(red: 1, green: 0.6, blue: 0.6)
-        case "@": Color(red: 0.6, green: 0.75, blue: 1)
-        default: .primary.opacity(0.85)
+        case "+": Theme.good
+        case "-": Theme.bad
+        case "@": Theme.accent
+        default: Theme.text.opacity(0.85)
         }
     }
 
     var background: Color {
         switch kind {
-        case "+": .green.opacity(0.13)
-        case "-": .red.opacity(0.13)
-        case "@": .blue.opacity(0.10)
+        case "+": Theme.good.opacity(0.13)
+        case "-": Theme.bad.opacity(0.13)
+        case "@": Theme.accent.opacity(0.10)
         default: .clear
         }
     }
@@ -335,33 +335,33 @@ struct FolderView: View {
     var body: some View {
         List {
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                IconLabel(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warn)
             }
             if let listing {
                 ForEach(listing.entries) { entry in
                     let child = folder.isEmpty ? entry.name : "\(folder)/\(entry.name)"
                     NavigationLink(value: entry.dir ? ProjectRoute.files(tab: tab, pane: pane, path: child) : ProjectRoute.file(tab: tab, pane: pane, path: child)) {
                         HStack(spacing: 12) {
-                            Image(systemName: entry.dir ? "folder.fill" : "doc.text")
-                                .foregroundStyle(entry.dir ? Color.accentColor : .secondary)
+                            Icon(entry.dir ? "folder.fill" : "doc.text")
+                                .foregroundStyle(entry.dir ? Theme.accent : Theme.muted)
                                 .frame(width: 22)
                             Text(entry.name).lineLimit(1)
                             Spacer()
                             if !entry.dir {
                                 Text(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.ui(.caption)).foregroundStyle(Theme.muted)
                             }
                         }
                     }
                 }
                 if listing.truncated {
-                    Text("Hay más elementos de los que se muestran.").font(.footnote).foregroundStyle(.secondary)
+                    Text("Hay más elementos de los que se muestran.").font(.ui(.footnote)).foregroundStyle(Theme.muted)
                 }
             } else if problem == nil {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .nightList()
+        .pageList()
         .navigationTitle(folder.isEmpty ? (listing?.root ?? "Archivos") : (folder.split(separator: "/").last.map(String.init) ?? folder))
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
@@ -389,7 +389,7 @@ struct FileScreen: View {
         Group {
             if let contents {
                 if contents.binary == true {
-                    ContentUnavailableView("Archivo binario", systemImage: "doc",
+                    Blank("Archivo binario", systemImage: "doc",
                                            description: Text(ByteCountFormatter.string(fromByteCount: contents.size, countStyle: .file)))
                 } else {
                     let lines = (contents.text ?? "").components(separatedBy: "\n")
@@ -398,15 +398,15 @@ struct FileScreen: View {
                             ForEach(Array(lines.enumerated()), id: \.offset) { number, line in
                                 HStack(alignment: .top, spacing: 10) {
                                     Text("\(number + 1)")
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(Theme.faint)
                                         .frame(minWidth: 34, alignment: .trailing)
                                     Text(line.replacingOccurrences(of: "\r", with: "").isEmpty ? " " : line.replacingOccurrences(of: "\r", with: ""))
                                 }
-                                .font(.system(size: 12, design: .monospaced))
+                                .font(.ui(.caption, mono: true))
                                 .padding(.horizontal, 8)
                             }
                             if contents.truncated == true {
-                                Text("… el archivo sigue; se muestra el principio.").font(.footnote).foregroundStyle(.secondary).padding(10)
+                                Text("… el archivo sigue; se muestra el principio.").font(.ui(.footnote)).foregroundStyle(Theme.muted).padding(10)
                             }
                         }
                         .textSelection(.enabled)
@@ -414,7 +414,7 @@ struct FileScreen: View {
                     }
                 }
             } else if let problem {
-                ContentUnavailableView("No se pudo abrir", systemImage: "exclamationmark.triangle", description: Text(problem))
+                Blank("No se pudo abrir", systemImage: "exclamationmark.triangle", description: Text(problem))
             } else {
                 ProgressView()
             }
@@ -453,14 +453,14 @@ struct ChecksView: View {
         let checked = turnsOf(desk, tab: tab, pane: pane).filter { $0.check != nil }.reversed()
         List {
             if checked.isEmpty {
-                ContentUnavailableView("Sin comprobaciones", systemImage: "checklist",
+                Blank("Sin comprobaciones", systemImage: "checklist",
                                        description: Text("Elige en Maquina el comando de comprobación del proyecto (pruebas, tipos…) y se ejecutará cada vez que el agente termine un turno."))
             }
             ForEach(Array(checked)) { turn in
                 if let check = turn.check { CheckRow(check: check, turn: turn) }
             }
         }
-        .nightList()
+        .pageList()
         .navigationTitle("Checks")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await desk.refresh() }
@@ -474,32 +474,32 @@ private struct CheckRow: View {
 
     private var look: (String, Color, String) {
         switch check.status {
-        case "passed": ("checkmark.circle.fill", .green, "Pasó")
-        case "failed": ("xmark.circle.fill", .red, check.code.map { "Falló (código \($0))" } ?? "Falló")
-        case "running": ("clock.fill", .blue, "Ejecutándose")
-        case "error": ("exclamationmark.triangle.fill", .orange, "No se pudo ejecutar")
-        default: ("minus.circle", .secondary, "Omitida")
+        case "passed": ("checkmark.circle.fill", Theme.good, "Pasó")
+        case "failed": ("xmark.circle.fill", Theme.bad, check.code.map { "Falló (código \($0))" } ?? "Falló")
+        case "running": ("clock.fill", Theme.accent, "Ejecutándose")
+        case "error": ("exclamationmark.triangle.fill", Theme.warn, "No se pudo ejecutar")
+        default: ("minus.circle", Theme.muted, "Omitida")
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
-                Image(systemName: look.0).foregroundStyle(look.1).font(.title3)
+                Icon(look.0).foregroundStyle(look.1).font(.ui(.title3))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(check.command.isEmpty ? "Comprobación" : check.command).font(.body.monospaced()).lineLimit(1)
-                    Text("\(look.2) · \(ago(check.at))").font(.caption).foregroundStyle(.secondary)
+                    Text(check.command.isEmpty ? "Comprobación" : check.command).font(.ui(.body, mono: true)).lineLimit(1)
+                    Text("\(look.2) · \(ago(check.at))").font(.ui(.caption)).foregroundStyle(Theme.muted)
                 }
             }
             if let note = check.note, !note.isEmpty {
-                Text(note).font(.caption).foregroundStyle(.secondary)
+                Text(note).font(.ui(.caption)).foregroundStyle(Theme.muted)
             }
             if let excerpt = check.excerpt, !excerpt.isEmpty {
                 Button(expanded ? "Ocultar salida" : "Ver salida") { withAnimation(.snappy) { expanded.toggle() } }
-                    .font(.caption.weight(.semibold))
+                    .font(.ui(.caption, .strong))
                 if expanded {
                     ScrollView(.horizontal) {
-                        Text(excerpt).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                        Text(excerpt).font(.ui(.caption2, mono: true)).textSelection(.enabled)
                     }
                 }
             }
@@ -525,26 +525,26 @@ struct TurnChangesView: View {
                         Spacer()
                         lineCounts(added: turn.added, removed: turn.removed)
                     }
-                    Text("Terminado \(ago(turn.endedAt))").font(.caption).foregroundStyle(.secondary)
+                    Text("Terminado \(ago(turn.endedAt))").font(.ui(.caption)).foregroundStyle(Theme.muted)
                 }
-                Section("Archivos") {
+                Section(titled: "Archivos") {
                     ForEach(turn.files) { file in
                         NavigationLink(value: ProjectRoute.diff(tab: tab, pane: pane, path: file.path, turn: turn.id)) {
                             fileRow(name: file.name, folder: file.folder, letter: file.status, added: file.added, removed: file.removed)
                         }
                     }
                     if turn.changedFiles > turn.files.count {
-                        Text("Y \(turn.changedFiles - turn.files.count) más en la PC.").font(.footnote).foregroundStyle(.secondary)
+                        Text("Y \(turn.changedFiles - turn.files.count) más en la PC.").font(.ui(.footnote)).foregroundStyle(Theme.muted)
                     }
                 }
                 if let check = turn.check {
-                    Section("Comprobación") { CheckRow(check: check, turn: turn) }
+                    Section(titled: "Comprobación") { CheckRow(check: check, turn: turn) }
                 }
             } else {
-                ContentUnavailableView("Este turno ya no está en la PC", systemImage: "clock.arrow.circlepath")
+                Blank("Este turno ya no está en la PC", systemImage: "clock.arrow.circlepath")
             }
         }
-        .nightList()
+        .pageList()
         .navigationTitle("Cambios del turno")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -576,11 +576,11 @@ struct SidePanel: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(project.git?.isRepo == true ? project.git?.branch ?? "" : (space?.name ?? "Proyecto"))
-                    .font(.title2.bold())
+                    .font(.ui(.title2, .strong))
                     .lineLimit(1)
                 Text(project.git?.folder ?? space?.name ?? "")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.ui(.subheadline))
+                    .foregroundStyle(Theme.muted)
                     .lineLimit(1)
             }
             .padding(.horizontal, 20)
@@ -603,7 +603,7 @@ struct SidePanel: View {
         }
         .frame(width: 318)
         .frame(maxHeight: .infinity)
-        .background(Color(white: 0.09).ignoresSafeArea())
+        .background(Theme.card.ignoresSafeArea())
         .confirmationDialog("¿Cerrar \(closing?.name ?? "la pestaña")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), titleVisibility: .visible) {
             Button("Cerrar pestaña", role: .destructive) {
                 if let tab = closing { Task { await desk.run(TerminalCommand(op: "close", tab: tab.id)) } }
@@ -616,10 +616,10 @@ struct SidePanel: View {
     private func row(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: systemImage).font(.system(size: 19)).frame(width: 26)
-                Text(title).font(.system(size: 18, weight: .medium))
+                Icon(systemImage).font(.system(size: 19)).frame(width: 26)
+                Text(title).font(.ui(.body))
                 Spacer()
-                Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                Icon("chevron.right").font(.ui(.subheadline, .strong)).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 13)
@@ -638,22 +638,22 @@ struct SidePanel: View {
                     Circle()
                         .fill(dotColor(pane))
                         .frame(width: 8, height: 8)
-                        .overlay(Circle().stroke(Color(white: 0.09), lineWidth: 2))
+                        .overlay(Circle().stroke(Theme.card, lineWidth: 2))
                         .offset(x: 3, y: 3)
                 }
-            Text(title).font(.system(size: 17, weight: .medium)).lineLimit(1)
+            Text(title).font(.ui(.body)).lineLimit(1)
             Spacer()
             Button {
                 closing = tab
             } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).frame(width: 30, height: 30)
+                Icon("xmark").font(.ui(.footnote, .strong)).foregroundStyle(Theme.muted).frame(width: 30, height: 30)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Cerrar \(tab.name)")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(selected ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 14))
+        .background(selected ? Theme.soft : .clear, in: Theme.shape(10))
         .contentShape(Rectangle())
         .onTapGesture {
             guard !selected, let pane else { return }
@@ -663,10 +663,10 @@ struct SidePanel: View {
 
     private func dotColor(_ pane: DeskPane?) -> Color {
         switch pane?.agent?.status {
-        case "blocked": .orange
-        case "working": .blue
-        case "done": .green
-        default: pane?.shell == "running" ? .green : .gray
+        case "blocked": Theme.warn
+        case "working": Theme.accent
+        case "done": Theme.good
+        default: pane?.shell == "running" ? Theme.good : Theme.muted
         }
     }
 
@@ -677,12 +677,12 @@ struct SidePanel: View {
                 Button(agent.label) { Task { await open(agent: agent.id) } }
             }
         } label: {
-            Label("Nueva pestaña", systemImage: "plus")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.white)
+            IconLabel("Nueva pestaña", systemImage: "plus")
+                .font(.ui(.body, .strong))
+                .foregroundStyle(Theme.accentInk)
                 .padding(.horizontal, 22)
                 .padding(.vertical, 15)
-                .background(Capsule().fill(Color(red: 0.21, green: 0.45, blue: 0.96)))
+                .background(Theme.accent, in: Theme.shape(12))
         }
         .disabled(desk.busy)
     }

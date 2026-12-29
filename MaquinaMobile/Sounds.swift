@@ -582,7 +582,7 @@ private struct SoundLicenseView: View {
     var body: some View {
         ScrollView {
             Text("Las grabaciones de teclas y clics vienen del paquete «button-sounds».\n\n" + text)
-                .font(.footnote)
+                .font(.ui(.footnote))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
         }

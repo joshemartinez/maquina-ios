@@ -28,13 +28,17 @@ struct Demo {
         case "code": app.tab = .code
         case "routines": app.tab = .routines
         case "settings": app.tab = .settings
+        case "look": break
         default: break
         }
     }
 
+    static let bots = ["nora": "bot-cat", "leo": "bot-rocket", "iris": "bot-sprout"]
+
     @MainActor
     var screen: AnyView? {
         switch name {
+        case "look": AnyView(NavigationStack { LookView() })
         case "welcome": AnyView(OnboardingView(adding: false))
         case "way": AnyView(OnboardingView(adding: false, step: .way))
         case "tailscale": AnyView(OnboardingView(adding: false, step: .tailscale))
@@ -86,7 +90,10 @@ struct DemoWire: Wire {
         {"routines":[{"id":"1","ownerKind":"agent","owner":"iris","name":"Correo de la mañana","instruction":"Resume los correos nuevos y dime cuáles debo responder.","schedule":{"kind":"daily","time":"08:00","days":[0,1,2,3,4]},"runIn":"chat","paused":false,"nextRun":NOW,"runs":[{"id":"1","status":"succeeded","summary":"Dos correos por responder","error":null,"thread":"","at":BEFORE}]}]}
         """,
         "terminals": """
-        {"spaces":[{"id":"s","name":"Web","root":null,"active":true}],"agents":[],"tabs":[]}
+        {"spaces":[{"id":"s","name":"Web","root":null,"active":true},{"id":"t","name":"Tienda","root":null,"active":false}],"agents":[],"tabs":[
+        {"id":"a","space":"s","name":"Página de inicio","icon":null,"parked":false,"active":true,"activePane":"1","panes":[{"id":"1","kind":"terminal","title":"Claude","cwd":"D:/web","agent":{"id":"claude","name":"Claude","status":"working","since":BEFORE},"shell":"running"}]},
+        {"id":"b","space":"s","name":"Pagos","icon":null,"parked":false,"active":false,"activePane":"2","panes":[{"id":"2","kind":"terminal","title":"Codex","cwd":"D:/web","agent":{"id":"codex","name":"Codex","status":"blocked","since":BEFORE},"shell":"running"}]},
+        {"id":"c","space":"s","name":"Servidor","icon":null,"parked":false,"active":false,"activePane":"3","panes":[{"id":"3","kind":"terminal","title":"pnpm dev","cwd":"D:/web","agent":null,"shell":"running"}]}]}
         """,
         "info": #"{"version":"0.1.0","features":["agents"]}"#,
     ]

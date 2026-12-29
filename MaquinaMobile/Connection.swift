@@ -129,9 +129,9 @@ struct Machine: Codable, Sendable, Identifiable, Equatable {
 
 /// The paired computers, in the keychain of this iPhone only (never in backups or iCloud).
 enum Vault {
-    private static let query: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "dev.maquina.mobile", kSecAttrAccount as String: "machines",
-    ]
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "dev.maquina.mobile", kSecAttrAccount as String: "machines"]
+    }
 
     static func read() -> [Machine] {
         var request = query

@@ -44,7 +44,7 @@ jobs:
         run: |
           xcodebuild -project MaquinaMobile.xcodeproj -scheme MaquinaMobile \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -derivedDataPath "$RUNNER_TEMP/maquina-ios-simulator" -parallel-testing-enabled NO test
+            -derivedDataPath "$RUNNER_TEMP/maquina-ios-simulator" -parallel-testing-enabled NO -IDEBuildingContinueBuildingAfterErrors=YES test
       - name: Look at the screens
         continue-on-error: true
         run: |

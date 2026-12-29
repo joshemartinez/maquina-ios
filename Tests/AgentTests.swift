@@ -19,6 +19,7 @@ final class AgentTests: XCTestCase {
         XCTAssertTrue(String(decoding: once, as: UTF8.self).contains("1767225600000"))
     }
 
+    @MainActor
     func testSpokenAnswersLeaveOutCodeAndMarks() {
         let spoken = LiveVoice.spoken("# Hola\n\nEsto es **importante**.\n\n```swift\nlet x = 1\n```")
         XCTAssertTrue(spoken.contains("Esto es importante"))

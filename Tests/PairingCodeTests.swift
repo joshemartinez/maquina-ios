@@ -78,14 +78,7 @@ final class PairingCodeTests: XCTestCase {
         let deadline = clock.now.advanced(by: .seconds(10))
         var approved = false
         while clock.now < deadline {
-            let board: Board = try await client.request("bots")
-        XCTAssertEqual(board.bots.first?.last?.text, "Permiso aceptado: true")
-        let page: AgentPage = try await client.request("chat", body: lane)
-        XCTAssertEqual(page.messages.last?.work?.steps, ["Read: example.txt"])
-        let _: Pulse = try await client.request("pulse", body: PulseRequest(session: nil, since: 0, wait: false))
-        let profile: AgentProfile = try await client.request("bot_profile", body: AgentRequest(agent: bot.id))
-        XCTAssertEqual(profile.name, "Bot de prueba remota")
-        let chat: ProbeChat = try await client.request("chat", body: lane)
+            let chat: ProbeChat = try await client.request("chat", body: lane)
             if let question = chat.requests.first, !approved {
                 let _: Acknowledgement = try await client.request("answer", body: ProbeAnswer(id: question.id))
                 approved = true
@@ -93,6 +86,13 @@ final class PairingCodeTests: XCTestCase {
             if chat.messages.contains(where: { $0.text == "Permiso aceptado: true" }) { break }
             try await Task.sleep(for: .milliseconds(200))
         }
+        let board: Board = try await client.request("bots")
+        XCTAssertEqual(board.bots.first?.last?.text, "Permiso aceptado: true")
+        let page: AgentPage = try await client.request("chat", body: lane)
+        XCTAssertEqual(page.messages.last?.work?.steps, ["Read: example.txt"])
+        let _: Pulse = try await client.request("pulse", body: PulseRequest(session: nil, since: 0, wait: false))
+        let profile: AgentProfile = try await client.request("bot_profile", body: AgentRequest(agent: bot.id))
+        XCTAssertEqual(profile.name, "Bot de prueba remota")
         let chat: ProbeChat = try await client.request("chat", body: lane)
         XCTAssertTrue(chat.messages.contains(where: { $0.text == "Permiso aceptado: true" }))
         // The PC's terminal from another network: its tabs, the recent output of a shell and typing into it.

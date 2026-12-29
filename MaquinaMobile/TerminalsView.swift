@@ -393,7 +393,7 @@ struct TerminalsView: View {
         } else if let problem = desk.problem {
             Label(problem, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)
         } else {
-            ProgressView("Cargando terminales…")
+            ProgressView("Cargando terminales…").frame(maxWidth: .infinity).nightRow()
         }
     }
 

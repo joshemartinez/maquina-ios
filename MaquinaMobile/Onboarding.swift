@@ -44,7 +44,7 @@ struct OnboardingView: View {
     private var welcome: some View {
         VStack(spacing: 0) {
             Spacer()
-            Orb(level: 0.35, active: true).frame(width: 210, height: 210)
+            Orb(level: 0.35, active: true).frame(width: 250, height: 250)
             Text("Tus agentes, contigo").font(.system(size: 34, weight: .bold)).multilineTextAlignment(.center).padding(.top, 34)
             Text("Habla con tus agentes, aprueba lo que necesitan y sigue tus terminales. Todo ocurre en tu computadora.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 12)
@@ -57,7 +57,7 @@ struct OnboardingView: View {
 
     private var ways: some View {
         StepPage(title: "¿Cómo quieres conectarte?", detail: "Puedes cambiarlo cuando quieras, sin volver a escanear.", back: adding ? close : { step = .welcome }) {
-            card(.direct, symbol: "bolt.horizontal.fill", title: "Desde cualquier lugar", tag: "Lo más fácil",
+            card(.direct, symbol: "globe", title: "Desde cualquier lugar", tag: "Lo más fácil",
                  detail: "Funciona con cualquier Wi‑Fi o datos móviles, sin instalar nada más. Nadie en el camino puede leer lo que envías.")
             card(.privateNetwork, symbol: "point.3.connected.trianglepath.dotted", title: "Solo por mi red privada", tag: "Con Tailscale",
                  detail: "Nada pasa por servidores de enlace: el iPhone y la computadora hablan únicamente dentro de tu red de Tailscale.")

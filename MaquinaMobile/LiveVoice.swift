@@ -143,10 +143,10 @@ struct Orb: View {
             Canvas { context, size in
                 let side = min(size.width, size.height)
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                let radius = side * 0.34 * (1 + 0.05 * level * sin(time * 2.4))
+                let radius = side * 0.29 * (1 + 0.05 * level * sin(time * 2.4))
                 context.drawLayer { glow in
-                    glow.addFilter(.blur(radius: side * 0.09))
-                    glow.fill(Path(ellipseIn: Self.circle(center, radius * (1.08 + 0.16 * level))), with: .color(Theme.action.opacity(0.75)))
+                    glow.addFilter(.blur(radius: side * 0.06))
+                    glow.fill(Path(ellipseIn: Self.circle(center, radius * (1.05 + 0.13 * level))), with: .color(Theme.action.opacity(0.75)))
                 }
                 context.clip(to: Path(ellipseIn: Self.circle(center, radius)))
                 context.fill(Path(ellipseIn: Self.circle(center, radius)), with: .radialGradient(

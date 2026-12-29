@@ -18,9 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  check:
     if: github.ref == 'refs/heads/main'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +64,36 @@ jobs:
         with:
           name: screens
           path: ${{ runner.temp }}/screens
+      - name: Package iPhone Simulator build
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          ditto -c -k --keepParent "$RUNNER_TEMP/maquina-ios-simulator/Build/Products/Debug-iphonesimulator/MaquinaMobile.app" "$RUNNER_TEMP/release/Maquina-iOS-simulator.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Maquina-iOS-simulator
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the latest stable Xcode on the runner
+        run: |
+          latest=$(find /Applications -maxdepth 1 -name 'Xcode_*.app' -type d \
+            | awk '/\/Xcode_[0-9]+(\.[0-9]+)+\.app$/' | sort -V | tail -1)
+          test -n "$latest"
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$latest/Contents/Developer" xcodebuild -version
+          DEVELOPER_DIR="$latest/Contents/Developer" xcrun --sdk iphoneos --show-sdk-version
+      - name: Generate the Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
       - name: Package unsigned iPhone build
         if: ${{ !inputs.signed }}
         run: |
@@ -106,9 +136,6 @@ jobs:
               assert (directory + '_CodeSignature/CodeResources' in ipa.namelist()) == signed
               print(name, info['DTSDKName'], info['MinimumOSVersion'])
           PY
-      - name: Package iPhone Simulator build
-        run: |
-          ditto -c -k --keepParent "$RUNNER_TEMP/maquina-ios-simulator/Build/Products/Debug-iphonesimulator/MaquinaMobile.app" "$RUNNER_TEMP/release/Maquina-iOS-simulator.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: Maquina-iOS
@@ -116,14 +143,15 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: Maquina-iOS
+          pattern: Maquina-iOS*
+          merge-multiple: true
           path: dist
       - name: Publish downloads in Releases
         env:

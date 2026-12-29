@@ -51,7 +51,7 @@ extension View {
 private struct Themed: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.ui(.ui(.body)))
+            .font(.ui(.body))
             .foregroundStyle(Theme.text)
             .tint(Theme.accent)
             .preferredColorScheme(Look.shared.scheme)
@@ -86,7 +86,7 @@ struct WideButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.ui(.ui(.body), .strong))
+            .font(.ui(.body, .strong))
             .textCase(Look.shared.isTUI ? .uppercase : nil)
             .foregroundStyle(kind.ink)
             .frame(maxWidth: .infinity, minHeight: 50)
@@ -101,7 +101,7 @@ struct PillButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.ui(.ui(.subheadline), .strong))
+            .font(.ui(.subheadline, .strong))
             .textCase(Look.shared.isTUI ? .uppercase : nil)
             .foregroundStyle(kind.ink)
             .padding(.horizontal, 14)
@@ -143,7 +143,7 @@ struct Segments<Value: Hashable>: View {
                     Haptics.tap()
                     withAnimation(tui ? nil : .snappy(duration: 0.22)) { choice = value }
                 } label: {
-                    Text(verbatim: title).font(.ui(.ui(.footnote), on ? .strong : .text)).textCase(tui ? .uppercase : nil)
+                    Text(verbatim: title).font(.ui(.footnote, on ? .strong : .text)).textCase(tui ? .uppercase : nil)
                         .lineLimit(1).minimumScaleFactor(0.8)
                         .foregroundStyle(on ? (tui ? Theme.accentInk : Theme.text) : Theme.muted)
                         .frame(maxWidth: .infinity, minHeight: 34)

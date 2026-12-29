@@ -79,7 +79,7 @@ struct FoldersEditor: View {
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             }
             .nightList()
-            .navigationTitle("Carpetas de trabajo")
+            .navigationTitle("Carpetas")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }

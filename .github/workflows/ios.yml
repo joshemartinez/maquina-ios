@@ -76,6 +76,43 @@ jobs:
           path: ${{ runner.temp }}/release/*
           if-no-files-found: error
 
+  # The same package on the machines that are free sooner, with their iOS SDK
+  early:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the latest stable Xcode on the runner
+        run: |
+          latest=$(find /Applications -maxdepth 1 -name 'Xcode_*.app' -type d \
+            | awk '/\/Xcode_[0-9]+(\.[0-9]+)+\.app$/' | sort -V | tail -1)
+          test -n "$latest"
+          echo "DEVELOPER_DIR=$latest/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$latest/Contents/Developer" xcodebuild -version
+          DEVELOPER_DIR="$latest/Contents/Developer" xcrun --sdk iphoneos --show-sdk-version
+      - name: Generate the Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate
+      - name: Package unsigned iPhone build
+        if: ${{ !inputs.signed }}
+        run: |
+          xcodebuild -project MaquinaMobile.xcodeproj -scheme MaquinaMobile -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/maquina-ios-device" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO build
+          mkdir -p "$RUNNER_TEMP/unsigned/Payload" "$RUNNER_TEMP/release"
+          ditto "$RUNNER_TEMP/maquina-ios-device/Build/Products/Release-iphoneos/MaquinaMobile.app" \
+            "$RUNNER_TEMP/unsigned/Payload/MaquinaMobile.app"
+          ditto -c -k --keepParent "$RUNNER_TEMP/unsigned/Payload" "$RUNNER_TEMP/release/Maquina-iOS-unsigned.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: early-ipa
+          path: ${{ runner.temp }}/release/*
+          if-no-files-found: error
+
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: xcode-27

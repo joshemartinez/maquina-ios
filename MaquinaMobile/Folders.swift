@@ -40,7 +40,7 @@ enum FolderName {
 struct FoldersEditor: View {
     let hub: MachineHub
     @State var folders: [String]
-    let save: ([String]) async throws -> Void
+    let save: @MainActor ([String]) async throws -> Void
     @State private var adding = false
     @State private var saving = false
     @State private var problem: String?

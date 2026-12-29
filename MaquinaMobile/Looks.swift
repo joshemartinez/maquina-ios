@@ -35,7 +35,15 @@ struct LookCatalog: Decodable, Sendable {
 private struct DrawnLook: Decodable, Sendable { let data: String? }
 
 private enum Finish {
-    static let all: [(id: String, name: String)] = [("flat", "Liso"), ("fluffy", "Peluche"), ("glass", "Cristal")]
+    static let all = ["flat", "fluffy", "glass"]
+
+    static func label(_ id: String) -> String {
+        switch id {
+        case "fluffy": "Peluche"
+        case "glass": "Cristal"
+        default: "Liso"
+        }
+    }
 }
 
 extension Color {
@@ -56,7 +64,7 @@ extension Color {
 struct LookEditor: View {
     let hub: MachineHub
     @State var look: BotLook?
-    let save: (BotLook?, UIImage?) async throws -> Void
+    let save: @MainActor (BotLook?, UIImage?) async throws -> Void
     @State private var catalog: LookCatalog?
     @State private var images: [String: UIImage] = [:]
     @State private var preview: UIImage?
@@ -125,7 +133,7 @@ struct LookEditor: View {
         }
         GlassSection("Acabado", footer: "Peluche y Cristal se ven en la computadora. En el iPhone el bot aparece liso.") {
             Picker("Acabado", selection: Binding(get: { look?.material ?? "flat" }, set: { look?.material = $0 == "flat" ? nil : $0 })) {
-                ForEach(Finish.all, id: \.id) { Text($0.name).tag($0.id) }
+                ForEach(Finish.all, id: \.self) { Text(Finish.label($0)).tag($0) }
             }
             .pickerStyle(.segmented)
             .padding(12)
@@ -139,7 +147,7 @@ struct LookEditor: View {
         .buttonStyle(PillButtonStyle())
     }
 
-    private func swatches(_ title: String, _ palette: [String], _ part: WritableKeyPath<BotLook, String>) -> some View {
+    private func swatches(_ title: String, _ palette: [String], _ part: WritableKeyPath<BotLook, String> & Sendable) -> some View {
         let current = look?[keyPath: part] ?? "#000000"
         return VStack(alignment: .leading, spacing: 10) {
             ColorPicker(title, selection: Binding(get: { Color(hex: current) }, set: { look?[keyPath: part] = $0.hex }), supportsOpacity: false)

@@ -229,6 +229,21 @@ enum AgentState {
     }
 }
 
+/// What an agent is doing, close to its icon (lists push the text of a `Label` far from it).
+struct StateLine: View {
+    let status: String?
+
+    var body: some View {
+        if let label = AgentState.label(status) {
+            HStack(spacing: 5) {
+                Image(systemName: AgentState.symbol(status))
+                Text(label).lineLimit(1)
+            }
+            .font(.caption.weight(.medium)).foregroundStyle(AgentState.color(status))
+        }
+    }
+}
+
 // MARK: - Requests
 
 struct TerminalCommand: Encodable, Sendable {
@@ -372,9 +387,10 @@ struct TerminalsView: View {
                 content
             }
             .listStyle(.insetGrouped)
+            .listSectionSpacing(12)
             .nightList()
             .navigationTitle("Código")
-            .searchable(text: $search, prompt: "Buscar proyectos y pestañas")
+            .searchable(text: $search, prompt: "Buscar")
             .navigationDestination(for: NotebookRoute.self) { route in
                 NotebookScreen(client: desk.client, route: route, edits: desk.layout?.manage == true)
             }
@@ -553,7 +569,7 @@ struct TerminalsView: View {
         let notes = tabs.flatMap(\.notePanes).reduce(0) { $0 + ($1.noteCount ?? 1) }
             + (space.notebooks ?? []).reduce(0) { $0 + $1.noteCount }
         return Section {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Button {
                     withAnimation(.snappy) {
                         if opened { expanded.remove(space.id) } else { expanded.insert(space.id) }
@@ -561,17 +577,14 @@ struct TerminalsView: View {
                 } label: {
                     HStack(spacing: 12) {
                         ProjectPicture(space: space)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(space.name).font(.headline).lineLimit(2)
-                            if let root = space.root, !root.isEmpty {
-                                Text(root).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                Text(space.name).font(.headline).lineLimit(1).minimumScaleFactor(0.85)
+                                Image(systemName: "chevron.right").font(.caption2.weight(.bold))
+                                    .rotationEffect(.degrees(opened ? 90 : 0)).foregroundStyle(.tertiary)
                             }
-                            Text(summary(shells: shells, chats: chats, notes: notes, board: space.isBoard))
-                                .font(.caption.weight(.medium)).foregroundStyle(Theme.accent)
+                            summary(shells: shells, chats: chats, notes: notes)
                         }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.bold))
-                            .rotationEffect(.degrees(opened ? 90 : 0)).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -580,24 +593,20 @@ struct TerminalsView: View {
                 .disabled(!search.isEmpty)
                 .accessibilityValue(opened ? "Desplegado" : "Contraído")
                 .contextMenu { if layout.manage { management(space) } }
-                if layout.manage {
-                    Menu { management(space) } label: {
-                        Image(systemName: "ellipsis").font(.headline).frame(width: 34, height: 44).contentShape(Rectangle())
+                if !space.isBoard || layout.manage {
+                    // one button: with large text, the name needs the room
+                    Menu {
+                        Section(space.root ?? "") { if !space.isBoard { actions(space, layout: layout) } }
+                        if layout.manage { Section { management(space) } }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.headline).frame(width: 40, height: 44).contentShape(Rectangle())
                     }
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Opciones de \(space.name)")
                     .disabled(desk.busy)
                 }
-                if !space.isBoard {
-                    Menu { actions(space, layout: layout) } label: {
-                        Image(systemName: "plus").font(.headline).frame(width: 44, height: 44)
-                            .background(Theme.accent.opacity(0.12), in: Circle())
-                    }
-                    .accessibilityLabel("Añadir a \(space.name)")
-                    .disabled(desk.busy)
-                }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
             if opened {
                 ForEach(visible) { tab in
                     if tab.sessionPanes.count > 1 {
@@ -613,13 +622,18 @@ struct TerminalsView: View {
                 ForEach(space.notebooks ?? []) { notebook in
                     notebookLink(space: space, id: notebook.id, title: notebook.title, count: notebook.noteCount)
                 }
-                if visible.isEmpty && !space.isBoard {
-                    Button("Abrir una terminal", systemImage: "terminal") {
-                        Task { await launch(TerminalCommand(op: "new", space: space.id)) }
+                if !space.isBoard {
+                    Menu { actions(space, layout: layout) } label: {
+                        HStack(spacing: 13) {
+                            Image(systemName: "plus").font(.headline).frame(width: 40, height: 40)
+                                .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
+                            Text("Añadir").font(.headline)
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    if layout.projects {
-                        Button("Nueva nota", systemImage: "square.and.pencil") { editor = .note(space) }
-                    }
+                    .accessibilityLabel("Añadir a \(space.name)")
+                    .disabled(desk.busy)
                 }
             }
         }
@@ -642,13 +656,32 @@ struct TerminalsView: View {
         }
     }
 
-    private func summary(shells: Int, chats: Int, notes: Int, board: Bool) -> String {
-        var parts = [String]()
-        if board { parts.append("Espacios") }
-        if shells > 0 { parts.append(shells == 1 ? "1 terminal" : "\(shells) terminales") }
-        if chats > 0 { parts.append(chats == 1 ? "1 chat" : "\(chats) chats") }
-        if notes > 0 { parts.append(notes == 1 ? "1 nota" : "\(notes) notas") }
-        return parts.isEmpty ? "Proyecto vacío" : parts.joined(separator: " · ")
+    /// What a project holds, in one short line at any text size.
+    @ViewBuilder
+    private func summary(shells: Int, chats: Int, notes: Int) -> some View {
+        if shells + chats + notes == 0 {
+            Text("Vacío").font(.caption).foregroundStyle(.secondary)
+        } else {
+            HStack(spacing: 10) {
+                count(shells, "terminal", shells == 1 ? "1 terminal" : "\(shells) terminales")
+                count(chats, "bubble.left", chats == 1 ? "1 chat" : "\(chats) chats")
+                count(notes, "note.text", notes == 1 ? "1 nota" : "\(notes) notas")
+            }
+            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private func count(_ number: Int, _ symbol: String, _ spoken: String) -> some View {
+        if number > 0 {
+            HStack(spacing: 4) {
+                Image(systemName: symbol)
+                Text("\(number)")
+            }
+            .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+        }
     }
 
     private func notebookLink(space: DeskSpace, id: String, title: String, count: Int) -> some View {
@@ -679,10 +712,7 @@ struct TerminalsView: View {
                     if tab.parked { Text("Aparcada").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
                 }
                 Text(subtitle(tab)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                if let label = AgentState.label(tab.agentStatus) {
-                    Label(label, systemImage: AgentState.symbol(tab.agentStatus))
-                        .font(.caption.weight(.medium)).foregroundStyle(AgentState.color(tab.agentStatus))
-                }
+                StateLine(status: tab.agentStatus)
             }
         }
         .padding(.vertical, 3)
@@ -741,10 +771,7 @@ struct TerminalsView: View {
                         if pane.pinned == true { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Fijada") }
                     }
                     Text("\(tab.name)\(pane.folder.isEmpty ? "" : " · \(pane.folder)")\(tab.parked ? " · Aparcada" : "")").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    if let label = AgentState.label(pane.agent?.status) {
-                        Label(label, systemImage: AgentState.symbol(pane.agent?.status))
-                            .font(.caption.weight(.medium)).foregroundStyle(AgentState.color(pane.agent?.status))
-                    }
+                    StateLine(status: pane.agent?.status)
                 }
             }
             .padding(.vertical, 3)
@@ -774,10 +801,16 @@ struct TerminalsView: View {
                 .background(AgentState.color(pane.agent?.status).opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
             VStack(alignment: .leading, spacing: 3) {
                 Text(pane.shownName).font(.headline).lineLimit(1)
-                Text("\(tab.name)\(pane.folder.isEmpty ? "" : " · \(pane.folder)")").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(place(tab, pane)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .padding(.vertical, 3)
+    }
+
+    /// Where an agent is: its project, and its tab when that has a name of its own.
+    private func place(_ tab: DeskTab, _ pane: DeskPane) -> String {
+        let project = desk.layout?.spaces.first { $0.id == tab.space }?.name
+        return [project, tab.name == pane.shownName ? nil : tab.name].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func subtitle(_ tab: DeskTab) -> String {

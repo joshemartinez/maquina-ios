@@ -52,6 +52,9 @@ struct RootView: View {
             #endif
         }
         .onChange(of: app.machines.isEmpty) { _, empty in if empty { welcoming = true } }
+        #if DEBUG
+        .modifier(DemoWidth())
+        #endif
     }
 
     @ViewBuilder

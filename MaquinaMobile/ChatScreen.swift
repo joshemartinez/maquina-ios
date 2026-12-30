@@ -480,9 +480,6 @@ struct ChatScreen: View {
         .toolbar {
             ToolbarItem(placement: .principal) { header }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if !chat.ide {
-                    Button("Ver la terminal", systemImage: "terminal", action: showTerminal)
-                }
                 moreMenu
                 Button {
                     withAnimation(.snappy) { panelOpen.toggle() }

@@ -227,12 +227,12 @@ struct ProjectPicture: View {
             if let picture {
                 Image(uiImage: picture).resizable().scaledToFit()
             } else {
-                Image(systemName: ProjectIcons.symbol(space.icon)).font(.title2).foregroundStyle(color)
+                Image(systemName: ProjectIcons.symbol(space.icon)).font(.system(size: 19, weight: .semibold)).foregroundStyle(color)
             }
         }
-        .frame(width: 48, height: 48)
-        .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 13))
-        .clipShape(RoundedRectangle(cornerRadius: 13))
+        .frame(width: 40, height: 40)
+        .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 11))
+        .clipShape(RoundedRectangle(cornerRadius: 11))
         .accessibilityHidden(true)
         .task(id: space.image) {
             picture = space.image.flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) }

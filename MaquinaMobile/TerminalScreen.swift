@@ -689,7 +689,9 @@ struct TerminalScreen: View {
     private var several: Bool { (tab?.sessionPanes.count ?? 0) > 1 }
 
     var body: some View {
-        TerminalPaneView(desk: desk, pane: route.pane, agent: pane?.agent)
+        TerminalPaneView(desk: desk, pane: route.pane, agent: pane?.agent,
+                         rename: { newName = pane?.shownName ?? ""; renaming = true },
+                         close: several ? { closingPane = true } : nil)
             .navigationTitle(pane?.shownName ?? tab?.name ?? "Terminal")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -722,14 +724,6 @@ struct TerminalScreen: View {
                         Button("Ver como chat", systemImage: "bubble.left.and.text.bubble.right") {
                             path.replaceLast(with: TerminalRoute(tab: route.tab, pane: route.pane))
                         }
-                    }
-                }
-                ToolbarItem(placement: .secondaryAction) {
-                    Button("Renombrar", systemImage: "pencil") { newName = pane?.shownName ?? ""; renaming = true }
-                }
-                if several {
-                    ToolbarItem(placement: .secondaryAction) {
-                        Button("Cerrar panel", systemImage: "rectangle.badge.xmark", role: .destructive) { closingPane = true }
                     }
                 }
             }
@@ -772,8 +766,12 @@ private struct TerminalPaneView: View {
     @State private var listing = false
     @FocusState private var composing: Bool
     let agent: PaneAgent?
+    let rename: () -> Void
+    let close: (() -> Void)?
 
-    init(desk: DeskModel, pane: String, agent: PaneAgent?) {
+    init(desk: DeskModel, pane: String, agent: PaneAgent?, rename: @escaping () -> Void, close: (() -> Void)?) {
+        self.rename = rename
+        self.close = close
         let size = UserDefaults.standard.object(forKey: "terminal.fontSize") as? Double ?? 12
         let manages = desk.layout?.manage == true
         _link = StateObject(wrappedValue: TerminalLink(client: desk.client, pane: pane, fontSize: size, fits: manages))
@@ -941,8 +939,11 @@ private struct TerminalPaneView: View {
             if link.takenBack { Button("Ajustar al iPhone", systemImage: "iphone") { link.fitAgain() } }
             Button("Pegar", systemImage: "doc.on.clipboard") { link.host.terminal.paste(nil) }
             Button("Abrir teclado", systemImage: "keyboard") { _ = link.host.terminal.becomeFirstResponder() }
+            Divider()
+            Button("Renombrar", systemImage: "pencil", action: rename)
+            if let close { Button("Cerrar panel", systemImage: "rectangle.badge.xmark", role: .destructive, action: close) }
         } label: {
-            Image(systemName: "slider.horizontal.3").accessibilityLabel("Opciones de la terminal")
+            Image(systemName: "ellipsis").accessibilityLabel("Opciones de la terminal")
         }
     }
 }

@@ -12,6 +12,9 @@ struct Demo {
         return Demo(name: arguments[index + 1])
     }()
 
+    /// `-narrow 1`: an iPhone with a zoomed display and bold text, the tightest screen in use.
+    static var narrow: Bool { UserDefaults.standard.bool(forKey: "narrow") }
+
     private static let peer = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
 
     static var machines: [Machine] {
@@ -61,6 +64,16 @@ extension Demo {
     @MainActor
     private static func desk(_ route: TerminalRoute) -> AnyView {
         AnyView(AppModel.shared.hubs.first.map { DemoDesk(desk: DeskModel(client: $0.client), route: route) })
+    }
+}
+
+struct DemoWidth: ViewModifier {
+    func body(content: Content) -> some View {
+        if Demo.narrow {
+            content.frame(width: 320).environment(\.legibilityWeight, .bold)
+        } else {
+            content
+        }
     }
 }
 

@@ -82,7 +82,7 @@ final class ChatTests: XCTestCase {
         let commands = [("model", "/"), ("memory", "/"), ("add-model", "/"), ("mapa", "$")].map {
             CliCommand(name: $0.0, description: "", argument: "", group: "", trigger: $0.1)
         }
-        XCTAssertEqual(CommandCatalog.matches("/mo", in: commands).map(\.name), ["model", "add-model"])
+        XCTAssertEqual(CommandCatalog.matches("/mo", in: commands).map(\.name), ["model", "memory", "add-model"])
         XCTAssertEqual(CommandCatalog.matches("$", in: commands).map(\.name), ["mapa"])
         XCTAssertTrue(CommandCatalog.matches("/model opus", in: commands).isEmpty)
         XCTAssertTrue(CommandCatalog.matches("hola /mo", in: commands).isEmpty)

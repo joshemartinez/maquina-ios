@@ -642,7 +642,7 @@ struct SidePanel: View {
     private func tabRow(_ tab: DeskTab) -> some View {
         let pane = tab.preferredPane
         let selected = tab.id == current.tab
-        let title = pane.flatMap { desk.titles[$0.id] } ?? tab.name
+        let title = pane?.givenName ?? pane.flatMap { desk.titles[$0.id] } ?? tab.name
         return HStack(spacing: 12) {
             AgentIcon(agent: pane?.agent?.id, size: 20)
                 .overlay(alignment: .bottomTrailing) {

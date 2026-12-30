@@ -62,6 +62,51 @@ final class ChatTests: XCTestCase {
         guard case .note = blocks[2], case .user = blocks[3] else { return XCTFail("note and user") }
     }
 
+    func testPagesOfALongConversationFitTogether() {
+        let words = (0..<8).map { ChatEvent(kind: "text", text: "\($0)", tool: nil, at: Double($0)) }
+        // the newest page of a long log, then what is added to it
+        var held = ChatModel.merge([], base: 0, with: Array(words[3..<6]), from: 3, same: false)
+        XCTAssertEqual(held.base, 3)
+        held = ChatModel.merge(held.events, base: held.base, with: Array(words[6..<8]), from: 6, same: true)
+        XCTAssertEqual(held.events.map(\.text), ["3", "4", "5", "6", "7"])
+        // a turn that changed is replaced
+        held = ChatModel.merge(held.events, base: held.base, with: [words[0]], from: 7, same: true)
+        XCTAssertEqual(held.events.map(\.text), ["3", "4", "5", "6", "0"])
+        // another conversation
+        held = ChatModel.merge(held.events, base: held.base, with: [words[1]], from: 0, same: false)
+        XCTAssertEqual(held.events.map(\.text), ["1"])
+        XCTAssertEqual(held.base, 0)
+    }
+
+    func testCommandsAppearWhileASlashIsWritten() {
+        let commands = [("model", "/"), ("memory", "/"), ("add-model", "/"), ("mapa", "$")].map {
+            CliCommand(name: $0.0, description: "", argument: "", group: "", trigger: $0.1)
+        }
+        XCTAssertEqual(CommandCatalog.matches("/mo", in: commands).map(\.name), ["model", "add-model"])
+        XCTAssertEqual(CommandCatalog.matches("$", in: commands).map(\.name), ["mapa"])
+        XCTAssertTrue(CommandCatalog.matches("/model opus", in: commands).isEmpty)
+        XCTAssertTrue(CommandCatalog.matches("hola /mo", in: commands).isEmpty)
+    }
+
+    func testIdeChatsAndArchivedProjectsAreRead() throws {
+        let json = #"""
+        {"manage":true,"projects":true,"spaces":[{"id":"s","name":"Web","archived":true}],"agents":[{"id":"claude","label":"Claude Code","ide":true}],
+         "tabs":[{"id":"t","space":"s","name":"Tab","panes":[
+           {"id":"i","kind":"agent-chat","title":"Claude","name":"Pagos","pinned":true,"agent":{"id":"claude","name":"Claude Code","status":"blocked"}},
+           {"id":"w","kind":"terminal","title":"WSL","profile":"WSL · Ubuntu","agent":{"id":"claude","name":"Claude Code","status":"idle"}}]}]}
+        """#
+        let layout = try JSONDecoder().decode(DeskLayout.self, from: Data(json.utf8))
+        XCTAssertTrue(layout.manage)
+        XCTAssertEqual(layout.spaces[0].archived, true)
+        let tab = layout.tabs[0]
+        XCTAssertEqual(tab.sessionPanes.map(\.shownName), ["Pagos", "Claude Code"])
+        XCTAssertTrue(tab.pinned)
+        XCTAssertTrue(tab.panes[0].hasChat)
+        // its conversation is kept inside WSL
+        XCTAssertFalse(tab.panes[1].hasChat)
+        XCTAssertEqual(layout.needsYou.map(\.id), ["i"])
+    }
+
     func testDecodesTurnsAndGitStatus() throws {
         let pane = #"""
         {"id":"p","kind":"terminal","title":"Claude","cwd":"D:\\p","admin":false,"shell":"running",

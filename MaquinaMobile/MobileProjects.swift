@@ -58,16 +58,84 @@ private struct Notebook: Decodable, Sendable {
 struct NotebookScreen: View {
     let client: MobileClient
     let route: NotebookRoute
+    /// PCs from before 2.5 only let notes be read.
+    let edits: Bool
     @State private var notes: [Notebook.Note]?
     @State private var selection: String?
     @State private var problem: String?
     @State private var source = false
+    @State private var editing: Notebook.Note?
+    @State private var title = ""
+    @State private var text = ""
+    @State private var saving = false
+    @FocusState private var writing: Bool
 
     private var current: Notebook.Note? {
         notes?.first { $0.id == selection } ?? notes?.first
     }
 
     var body: some View {
+        Group {
+            if editing == nil { reader } else { writer }
+        }
+        .background(Backdrop())
+        .navigationTitle(editing == nil ? current?.title ?? route.title : "Editar nota")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(editing != nil)
+        .toolbar(.hidden, for: .tabBar)
+        .toolbar {
+            if editing == nil {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if edits, let note = current {
+                        Button("Editar", systemImage: "square.and.pencil") {
+                            title = note.title
+                            text = note.content
+                            problem = nil
+                            editing = note
+                            writing = true
+                        }
+                    }
+                    Menu {
+                        Button(source ? "Ver formato" : "Ver Markdown", systemImage: "text.alignleft") { source.toggle() }
+                        Button("Actualizar", systemImage: "arrow.clockwise") { Task { await load() } }
+                    } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("Más opciones") }
+                }
+            } else {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { editing = nil; problem = nil }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Guardar", action: save).disabled(saving || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .task { await load() }
+    }
+
+    private var writer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let problem { ProblemLabel(problem) }
+            TextField("Título", text: $title).font(.title3.bold())
+            Divider()
+            TextEditor(text: $text).font(.body).scrollContentBackground(.hidden).focused($writing)
+        }
+        .padding(18)
+    }
+
+    private func save() {
+        guard let note = editing else { return }
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                let _: Acknowledgement = try await client.request("terminal_command", body: TerminalCommand(
+                    op: "saveNote", space: route.space, pane: route.pane, name: title, content: text, note: note.id, seen: Int(note.updatedAt ?? 0)
+                ))
+                editing = nil
+                await load()
+            } catch { problem = readableError(error) }
+        }
+    }
+
+    private var reader: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let problem { ProblemLabel(problem) }
@@ -106,19 +174,6 @@ struct NotebookScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(18)
         }
-        .background(Backdrop())
-        .navigationTitle(current?.title ?? route.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button(source ? "Ver formato" : "Ver Markdown", systemImage: "text.alignleft") { source.toggle() }
-                    Button("Actualizar", systemImage: "arrow.clockwise") { Task { await load() } }
-                } label: { Image(systemName: "ellipsis.circle") }
-            }
-        }
-        .task { await load() }
         .refreshable { await load() }
     }
 
@@ -187,11 +242,13 @@ struct ProjectPicture: View {
 
 enum ProjectEditor: Identifiable {
     case project
+    case edit(DeskSpace)
     case note(DeskSpace)
 
     var id: String {
         switch self {
         case .project: "project"
+        case .edit(let space): "edit-" + space.id
         case .note(let space): "note-" + space.id
         }
     }
@@ -202,10 +259,12 @@ struct ProjectEditorView: View {
     let editor: ProjectEditor
     let save: @MainActor (TerminalCommand) async throws -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var name: String
     @State private var root = ""
     @State private var browsing = false
-    @State private var icon = "folder"
+    /// Nothing chosen keeps the icon a project already has.
+    @State private var icon: String?
+    @State private var color: String?
     @State private var photo: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var content = ""
@@ -213,9 +272,30 @@ struct ProjectEditorView: View {
     @State private var loadingPhoto = false
     @State private var problem: String?
 
+    private static let colors = ["#0a84ff", "#30b0c7", "#34c759", "#ffcc00", "#ff9500", "#ff3b30", "#ff2d55", "#a2845e", "#8e8e93"]
+
+    init(hub: MachineHub, editor: ProjectEditor, save: @escaping @MainActor (TerminalCommand) async throws -> Void) {
+        self.hub = hub
+        self.editor = editor
+        self.save = save
+        if case .edit(let space) = editor {
+            _name = State(initialValue: space.name)
+            _color = State(initialValue: space.iconColor?.lowercased())
+            _icon = State(initialValue: space.image == nil && ProjectIcons.options.contains(space.icon ?? "") ? space.icon : nil)
+        } else {
+            _name = State(initialValue: "")
+            _icon = State(initialValue: "folder")
+        }
+    }
+
     private var isProject: Bool {
-        if case .project = editor { return true }
-        return false
+        if case .note = editor { return false }
+        return true
+    }
+
+    private var edited: DeskSpace? {
+        if case .edit(let space) = editor { return space }
+        return nil
     }
 
     var body: some View {
@@ -225,12 +305,14 @@ struct ProjectEditorView: View {
                     TextField(isProject ? "Nombre del proyecto" : "Título de la nota", text: $name)
                 }.nightRow()
                 if isProject {
-                    Section("Carpeta de trabajo") {
-                        Button { browsing = true } label: {
-                            Label(root.isEmpty ? "Elegir carpeta" : root, systemImage: "folder")
-                                .lineLimit(2).truncationMode(.middle)
-                        }
-                    }.nightRow()
+                    if edited == nil {
+                        Section("Carpeta de trabajo") {
+                            Button { browsing = true } label: {
+                                Label(root.isEmpty ? "Elegir carpeta" : root, systemImage: "folder")
+                                    .lineLimit(2).truncationMode(.middle)
+                            }
+                        }.nightRow()
+                    }
                     Section("Imagen") {
                         PhotosPicker(selection: $photo, matching: .images) {
                             HStack {
@@ -259,6 +341,22 @@ struct ProjectEditorView: View {
                             }
                         }
                     }.nightRow()
+                    if edited != nil {
+                        Section("Color") {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))]) {
+                                ForEach(Self.colors, id: \.self) { item in
+                                    Button { color = item } label: {
+                                        Circle().fill(Color(hex: item)).frame(width: 30, height: 30)
+                                            .overlay(Circle().stroke(Theme.ink, lineWidth: color == item ? 2.5 : 0).padding(-4))
+                                            .frame(width: 44, height: 44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Color \(item)")
+                                    .accessibilityAddTraits(color == item ? .isSelected : [])
+                                }
+                            }
+                        }.nightRow()
+                    }
                 } else if case .note(let space) = editor {
                     Section(space.name) {
                         TextEditor(text: $content).frame(minHeight: 180).scrollContentBackground(.hidden)
@@ -267,14 +365,14 @@ struct ProjectEditorView: View {
                 if let problem { ProblemLabel(problem).listRowBackground(Color.clear) }
             }
             .nightList()
-            .navigationTitle(isProject ? "Nuevo proyecto" : "Nueva nota")
+            .navigationTitle(edited != nil ? "Editar proyecto" : isProject ? "Nuevo proyecto" : "Nueva nota")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isProject ? "Crear" : "Guardar", action: submit)
+                    Button(isProject && edited == nil ? "Crear" : "Guardar", action: submit)
                         .disabled(saving || loadingPhoto || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                  || (isProject && root.isEmpty))
+                                  || (isProject && edited == nil && root.isEmpty))
                 }
             }
             .sheet(isPresented: $browsing) {
@@ -318,8 +416,11 @@ struct ProjectEditorView: View {
         let command: TerminalCommand
         switch editor {
         case .project:
-            command = TerminalCommand(op: "newProject", name: name, root: root, icon: icon,
+            command = TerminalCommand(op: "newProject", name: name, root: root, icon: icon ?? "folder",
                                       image: image?.pngData()?.base64EncodedString())
+        case .edit(let space):
+            command = TerminalCommand(op: "editSpace", space: space.id, name: name, icon: icon == space.icon ? nil : icon,
+                                      image: image?.pngData()?.base64EncodedString(), color: color == space.iconColor?.lowercased() ? nil : color)
         case .note(let space):
             command = TerminalCommand(op: "newNote", space: space.id, name: name, content: content)
         }

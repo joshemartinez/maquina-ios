@@ -16,6 +16,9 @@ struct AgentsHome: View {
     @State private var search = ""
     @State private var filter = Filter.all
     @State private var sheet: Sheet?
+    @State private var renaming: Row?
+    @State private var newName = ""
+    @State private var problem: String?
 
     private enum Sheet: Identifiable {
         case machines, newAgent, newGroup
@@ -75,6 +78,23 @@ struct AgentsHome: View {
             .toolbar(.hidden, for: .navigationBar)
             .refreshable { for hub in app.hubs { try? await hub.refresh() } }
             .navigationDestination(for: Place.self) { place in PlaceView(place: place) }
+            .alert("Renombrar agente", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Nombre", text: $newName)
+                Button("Guardar") {
+                    let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard let row = renaming, !name.isEmpty else { return }
+                    Task {
+                        do {
+                            try await row.hub.act("bot_save", ProfileChange(id: row.bot.id, name: name))
+                            try? await row.hub.refresh()
+                        } catch { problem = readableError(error) }
+                    }
+                }
+                Button("Cancelar", role: .cancel) {}
+            }
+            .alert("No se pudo renombrar", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("Aceptar", role: .cancel) {}
+            } message: { Text(problem ?? "") }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
                 case .machines: NavigationStack { MachinesView() }
@@ -148,6 +168,7 @@ struct AgentsHome: View {
                         .contextMenu {
                             NavigationLink(value: Place.chat(machine: row.hub.id, agent: row.bot.id, thread: "new")) { Label("Conversación nueva", systemImage: "square.and.pencil") }
                             NavigationLink(value: Place.agent(machine: row.hub.id, id: row.bot.id)) { Label("Ver agente", systemImage: "person.crop.circle") }
+                            Button("Renombrar", systemImage: "pencil") { newName = row.bot.name; renaming = row }
                         }
                     if row.id != rows.last?.id { RowLine(inset: 82) }
                 }

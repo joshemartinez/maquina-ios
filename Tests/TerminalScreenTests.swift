@@ -39,6 +39,47 @@ final class TerminalScreenTests: XCTestCase {
         }
     }
 
+    func testTheShellFillsThePhoneWithAndWithoutTheKeyboard() throws {
+        let host = TerminalHostView()
+        host.fits = true
+        var asked: [GridSize] = []
+        host.onRoom = { asked.append($0) }
+        host.grid = GridSize(cols: 120, rows: 30)
+        for height in [640.0, 300.0, 640.0] {
+            host.frame = CGRect(x: 0, y: 0, width: 390, height: height)
+            layOut(host)
+            let room = try XCTUnwrap(host.room)
+            XCTAssertEqual(asked.last, room)
+            // the PC gives the shell that size
+            host.grid = room
+            layOut(host)
+            let terminal = host.terminal.getTerminal()
+            XCTAssertEqual(terminal.cols, room.cols)
+            XCTAssertEqual(terminal.rows, room.rows)
+            XCTAssertEqual(host.terminal.font.pointSize, 12, accuracy: 0.01)
+            let cell = host.cell(at: 12)
+            XCTAssertGreaterThan(host.terminal.frame.width, 390 - cell.width - 1)
+            XCTAssertGreaterThan(host.terminal.frame.maxY, height - cell.height - 1)
+            XCTAssertLessThanOrEqual(host.terminal.frame.maxY, height + 1)
+        }
+        XCTAssertEqual(asked.count, 3)
+        XCTAssertEqual(asked[0], asked[2])
+        XCTAssertLessThan(asked[1].rows, asked[0].rows)
+    }
+
+    func testALineIsTypedBeforeItsEnter() {
+        var pieces: [PaneWriter.Piece] = []
+        PaneWriter.add("/mo", to: &pieces)
+        PaneWriter.add("del", to: &pieces)
+        pieces.append(.enter)
+        PaneWriter.add("ñandú", to: &pieces)
+        XCTAssertEqual(PaneWriter.next(&pieces), .text("/model"))
+        XCTAssertEqual(PaneWriter.next(&pieces), .enter)
+        XCTAssertEqual(PaneWriter.next(&pieces, limit: 3), .text("ña"))
+        XCTAssertEqual(PaneWriter.next(&pieces), .text("ndú"))
+        XCTAssertNil(PaneWriter.next(&pieces))
+    }
+
     func testTheMirrorNeverAnswersForTheShell() {
         let view = MirrorTerminalView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), font: nil)
         let spy = InputSpy()

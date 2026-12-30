@@ -1,4 +1,5 @@
 #if DEBUG
+import os
 import SwiftUI
 
 /// Canned answers to look at the screens without a computer: launch with `--demo <screen>`.
@@ -44,14 +45,63 @@ struct Demo {
         case "folders": AnyView(AppModel.shared.hubs.first.map { FoldersEditor(hub: $0, folders: ["D:\\Proyectos\\web", "D:\\Notas"]) { _ in } })
         case "browse": AnyView(AppModel.shared.hubs.first.map { FolderBrowser(hub: $0) { _ in } })
         case "new": AnyView(NewAgentView())
+        case "terminal": Self.desk(TerminalRoute(tab: "t1", pane: "a", terminal: true))
+        case "agent-chat": Self.desk(TerminalRoute(tab: "t2", pane: "b"))
+        case "ide-chat": Self.desk(TerminalRoute(tab: "t8", pane: "i"))
+        case "commands": AnyView(AppModel.shared.hubs.first.map { CommandList(catalog: CommandCatalog(client: $0.client, pane: "b", available: true), agent: "Codex") { _ in } })
+        case "edit-project": AnyView(AppModel.shared.hubs.first.map { hub in
+            ProjectEditorView(hub: hub, editor: .edit(DeskSpace(id: "s", name: "Tienda online", root: nil, active: nil, icon: "globe", iconColor: "#34c759", image: nil, notebooks: nil))) { _ in }
+        })
         default: nil
         }
     }
 }
 
+extension Demo {
+    @MainActor
+    private static func desk(_ route: TerminalRoute) -> AnyView {
+        AnyView(AppModel.shared.hubs.first.map { DemoDesk(desk: DeskModel(client: $0.client), route: route) })
+    }
+}
+
+/// One pane of the demo computer, opened as from the list.
+private struct DemoDesk: View {
+    @StateObject var desk: DeskModel
+    let route: TerminalRoute
+    @State private var path = NavigationPath()
+
+    init(desk: DeskModel, route: TerminalRoute) {
+        _desk = StateObject(wrappedValue: desk)
+        self.route = route
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Color.clear.navigationDestination(for: TerminalRoute.self) { route in
+                if route.terminal {
+                    TerminalScreen(desk: desk, route: route, path: $path)
+                } else {
+                    ChatScreen(desk: desk, route: route, path: $path)
+                }
+            }
+        }
+        .task {
+            await desk.refresh()
+            path.append(route)
+        }
+    }
+}
+
 struct DemoWire: Wire {
+    /// The size the phone gave to the demo shell.
+    private static let size = OSAllocatedUnfairLock(initialState: GridSize(cols: 120, rows: 30))
+
     private struct Ask: Decodable {
         struct Body: Decodable {
+            let id: String?
+            let cols: Int?
+            let rows: Int?
+            let have: Int?
             let op: String?
             let since: UInt64?
         }
@@ -67,11 +117,17 @@ struct DemoWire: Wire {
         let action = ask.action == "terminal_command" ? ask.body?.op ?? ask.action : ask.action
         if action == "pulse" { try await Task.sleep(for: .seconds(1)) }
         if action == "terminal_read", let offset = ask.body?.since {
-            try await Task.sleep(for: .seconds(2))
-            return Data(#"{"status":200,"body":{"data":"","end":\#(offset),"reset":false,"cols":48,"rows":30,"running":true}}"#.utf8)
+            try await Task.sleep(for: .milliseconds(400))
+            let size = Self.size.withLock { $0 }
+            return Data(#"{"status":200,"body":{"data":"","end":\#(offset),"reset":false,"cols":\#(size.cols),"rows":\#(size.rows),"running":true}}"#.utf8)
+        }
+        if action == "terminal_size", let cols = ask.body?.cols, let rows = ask.body?.rows, cols > 0 {
+            Self.size.withLock { $0 = GridSize(cols: cols, rows: rows) }
         }
         if action == "terminal_chat" {
-            return Data(#"{"status":200,"body":{"supported":false}}"#.utf8)
+            if (ask.body?.have ?? 0) > 0 { try await Task.sleep(for: .seconds(10)) }
+            let page = ask.body?.id == "i" ? Self.ideChat : Self.agentChat
+            return Data(#"{"status":200,"body":\#(page)}"#.utf8)
         }
         let now = Int(Date().timeIntervalSince1970 * 1000)
         let body = (Self.answers[action] ?? #"{"ok":true}"#).replacingOccurrences(of: "NOW", with: String(now)).replacingOccurrences(of: "BEFORE", with: String(now - 47_000))
@@ -79,6 +135,24 @@ struct DemoWire: Wire {
     }
 
     private static let request = ##"{"id":"r1","agent":"leo","thread":"","kind":"approve","question":"¿Publico la versión 2.4 en la tienda?","options":[],"tool":"shell","details":"{\n  \"command\": \"npm run release\"\n}","desktopOnly":false,"always":true}"##
+
+    private static let agentChat = #"""
+    {"supported":true,"log":"rollout","title":"Revisión de pagos","start":0,"total":4,"status":"working","events":[
+      {"kind":"user","text":"Revisa el flujo de pago con tarjeta","at":1},
+      {"kind":"tool","tool":"read","text":"checkout.ts","at":2},{"kind":"tool","tool":"command","text":"pnpm test pagos","at":3},
+      {"kind":"text","text":"El cobro se repite si la red se corta **después** de confirmar. Lo arreglo con una clave única por pedido.","at":4}]}
+    """#
+
+    private static let ideChat = #"""
+    {"supported":true,"log":"i:1","start":0,"total":3,"status":"blocked","rev":"1","events":[
+      {"kind":"user","text":"Publica la versión 2.4","at":1},{"kind":"tool","tool":"read","text":"package.json","at":2},
+      {"kind":"text","text":"Las pruebas pasan. Falta publicar.","at":3}],
+     "ide":{"asks":[{"id":"r","kind":"permission","title":"Ejecutar un comando","description":null,"command":"pnpm release","questions":[],
+        "options":[{"id":"allow","label":"Permitir una vez","kind":"allow_once"},{"id":"reject","label":"Rechazar","kind":"reject_once"}]}],
+      "models":[{"id":"opus","label":"Opus"},{"id":"sonnet","label":"Sonnet"}],"model":"opus",
+      "modes":[{"id":"ask","label":"Preguntar"},{"id":"plan","label":"Plan"}],"mode":"ask",
+      "efforts":[{"id":"medium","label":"Medio"},{"id":"high","label":"Alto"}],"effort":"high","queued":0,"message":null}}
+    """#
 
     private static let answers: [String: String] = [
         "bots": """
@@ -105,14 +179,16 @@ struct DemoWire: Wire {
         {"routines":[{"id":"1","ownerKind":"agent","owner":"iris","name":"Correo de la mañana","instruction":"Resume los correos nuevos y dime cuáles debo responder.","schedule":{"kind":"daily","time":"08:00","days":[0,1,2,3,4]},"runIn":"chat","paused":false,"nextRun":NOW,"runs":[{"id":"1","status":"succeeded","summary":"Dos correos por responder","error":null,"thread":"","at":BEFORE}]}]}
         """,
         "terminals": """
-        {"projects":true,"spaces":[
+        {"projects":true,"manage":true,"spaces":[
           {"id":"s","name":"Tienda online","root":"D:/Proyectos/tienda","active":true,"icon":"globe"},
           {"id":"api","name":"API de pedidos","root":"D:/Proyectos/api","icon":"database"},
           {"id":"ios","name":"Maquina para iOS","root":"D:/Proyectos/ios","icon":"smartphone"},
-          {"id":"docs","name":"Documentación","root":"D:/Proyectos/docs","icon":"book"}
-        ],"agents":[{"id":"codex","label":"Codex"}],"ssh":[{"id":"dev","label":"Servidor de pruebas"}],"wsl":["Ubuntu","Debian"],"tabs":[
+          {"id":"docs","name":"Documentación","root":"D:/Proyectos/docs","icon":"book"},
+          {"id":"old","name":"Web antigua","root":"D:/Proyectos/web-2024","icon":"folder","archived":true}
+        ],"agents":[{"id":"codex","label":"Codex","ide":true}],"ssh":[{"id":"dev","label":"Servidor de pruebas"}],"wsl":["Ubuntu","Debian"],"tabs":[
           {"id":"t1","space":"s","name":"Servidor local","panes":[{"id":"a","title":"Servidor local","kind":"terminal","cwd":"D:/Proyectos/tienda","shell":"running"}]},
           {"id":"t2","space":"s","name":"Revisión de pagos","panes":[{"id":"b","title":"Revisión de pagos","kind":"terminal","cwd":"D:/Proyectos/tienda","shell":"running","agent":{"id":"codex","name":"Codex","status":"working"}}]},
+          {"id":"t8","space":"s","name":"Publicar la versión","panes":[{"id":"i","title":"Claude","kind":"agent-chat","name":"Publicar la versión","pinned":true,"agent":{"id":"claude","name":"Claude Code","status":"blocked"}}]},
           {"id":"t3","space":"s","name":"Notas del proyecto","panes":[{"id":"c","title":"Notas","kind":"notes","noteCount":2}]},
           {"id":"t4","space":"api","name":"Servidor de pruebas","panes":[{"id":"d","title":"SSH","kind":"terminal","profile":"SSH","shell":"running"}]},
           {"id":"t5","space":"api","name":"WSL · Ubuntu","panes":[{"id":"e","title":"WSL","kind":"terminal","profile":"WSL · Ubuntu","shell":"running"}]},
@@ -121,7 +197,8 @@ struct DemoWire: Wire {
         ]}
         """,
         "readNotes": ##"{"notes":[{"id":"1","title":"Tareas","content":"# Tareas\n\n- [x] Revisar el carrito\n- [ ] Probar el pago","updatedAt":NOW},{"id":"2","title":"Lanzamiento","content":"Revisar el servidor de pruebas antes de publicar."}]}"##,
-        "terminal_read": #"{"data":"PS D:\\Proyectos\\tienda> pnpm dev\r\nServidor listo en el puerto 5173","end":62,"reset":true,"cols":48,"rows":30,"running":true}"#,
+        "terminal_read": #"{"data":"PS D:\\Proyectos\\tienda> pnpm dev\r\nServidor listo en el puerto 5173","end":62,"reset":true,"cols":120,"rows":30,"running":true}"#,
+        "commands": ##"{"commands":[{"name":"model","description":"Elige el modelo y su razonamiento","argument":"[modelo]","group":"Comandos","trigger":"/"},{"name":"compact","description":"Resume el chat para liberar contexto","argument":"","group":"Comandos","trigger":"/"},{"name":"review","description":"Revisa los cambios del proyecto","argument":"","group":"Comandos","trigger":"/"},{"name":"status","description":"Sesión, ajustes y tokens usados","argument":"","group":"Comandos","trigger":"/"},{"name":"pagos","description":"Cómo se cobra en esta tienda","argument":"","group":"Skills","trigger":"$"}]}"##,
         "info": #"{"version":"0.1.0","features":["agents","looks"]}"#,
         "bot_looks": DemoLooks.catalog,
         "bot_look": DemoLooks.picture,

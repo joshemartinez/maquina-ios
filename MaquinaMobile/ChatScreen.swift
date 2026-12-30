@@ -17,7 +17,7 @@ struct AgentIcon: View {
     ]
 
     var body: some View {
-        if let agent, let mark = Self.marks[agent] {
+        if let agent, let mark = Self.marks[agent] ?? Self.marks.values.first(where: { $0 == agent }) {
             Image("agent-\(mark)")
                 .renderingMode(.template)
                 .resizable()
@@ -48,6 +48,8 @@ private struct ChatPage: Decodable, Sendable {
     let start: Int?
     let events: [ChatEvent]?
     let status: String?
+    let rev: String?
+    let ide: IdeControls?
 }
 
 private struct ChatRead: Encodable, Sendable {
@@ -55,6 +57,49 @@ private struct ChatRead: Encodable, Sendable {
     let log: String?
     let have: Int
     let wait: Bool
+    let rev: String?
+}
+
+/// What an IDE chat offers besides its messages: what it asks, and how it works.
+struct IdeControls: Decodable, Equatable, Sendable {
+    struct Choice: Decodable, Identifiable, Equatable, Sendable {
+        let id: String
+        let label: String
+    }
+    struct Ask: Decodable, Identifiable, Equatable, Sendable {
+        struct Option: Decodable, Identifiable, Equatable, Sendable {
+            let id: String
+            let label: String
+            let kind: String
+        }
+        struct Question: Decodable, Equatable, Sendable {
+            struct Answer: Decodable, Equatable, Sendable {
+                let label: String
+                let description: String?
+            }
+            let question: String
+            let header: String?
+            let multiSelect: Bool?
+            let options: [Answer]
+        }
+        let id: String
+        let kind: String
+        let title: String
+        let description: String?
+        let command: String?
+        let options: [Option]
+        let questions: [Question]
+    }
+    let asks: [Ask]
+    let models: [Choice]
+    let model: String?
+    let modes: [Choice]
+    let mode: String?
+    let efforts: [Choice]
+    let effort: String?
+    let queued: Int
+    /// Why the agent is not running
+    let message: String?
 }
 
 private struct ImageUpload: Encodable, Sendable {
@@ -101,17 +146,24 @@ final class ChatModel: ObservableObject {
     @Published private(set) var olderHidden = false
     @Published private(set) var gone = false
     @Published private(set) var outgoing: [Outgoing] = []
+    @Published private(set) var controls: IdeControls?
     @Published var problem: String?
     let client: MobileClient
     let pane: String
+    /// A chat of the PC's IDE mode: it takes messages, not keys.
+    let ide: Bool
     let writer: PaneWriter
     private var events: [ChatEvent] = []
+    /// Events of the conversation before the first one held here.
+    private var base = 0
+    private var rev: String?
     private var log: String?
     private var reader: Task<Void, Never>?
 
-    init(client: MobileClient, pane: String) {
+    init(client: MobileClient, pane: String, ide: Bool = false) {
         self.client = client
         self.pane = pane
+        self.ide = ide
         writer = PaneWriter(client: client, pane: pane)
         writer.onError = { [weak self] message in self?.problem = message }
     }
@@ -133,12 +185,16 @@ final class ChatModel: ObservableObject {
         while !Task.isCancelled {
             do {
                 let page: ChatPage = try await client.request(
-                    "terminal_chat", body: ChatRead(id: pane, log: log, have: events.count, wait: loaded))
+                    "terminal_chat", body: ChatRead(id: pane, log: log, have: base + events.count, wait: loaded, rev: rev))
                 guard !Task.isCancelled else { return }
                 apply(page)
                 failures = 0
                 problem = nil
-                if page.supported == false { return }
+                if page.supported == false {
+                    // looked at again the next time the screen opens
+                    reader = nil
+                    return
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 if let failure = error as? ConnectionError, failure.isNotFound {
@@ -148,6 +204,7 @@ final class ChatModel: ObservableObject {
                 }
                 if let failure = error as? ConnectionError, failure.isOutdatedComputer {
                     supported = false
+                    reader = nil
                     return
                 }
                 failures += 1
@@ -169,15 +226,13 @@ final class ChatModel: ObservableObject {
             self.status = status
         }
         if let title = page.title, !title.isEmpty { self.title = title }
-        let incoming = page.events ?? []
-        let start = page.start ?? 0
-        if page.log != log || start != events.count {
-            events = incoming
-            olderHidden = start > 0
-        } else {
-            events += incoming
-        }
+        if page.ide != controls { controls = page.ide }
+        let merged = Self.merge(events, base: base, with: page.events ?? [], from: page.start ?? 0, same: page.log == log)
+        events = merged.events
+        base = merged.base
+        olderHidden = base > 0
         log = page.log
+        rev = page.rev
         loaded = true
         // what the user sent shows up in the log: drop the local copies
         let recent = events.suffix(40).filter { $0.kind == "user" }.map { Self.comparable($0.text) }
@@ -186,6 +241,23 @@ final class ChatModel: ObservableObject {
             return recent.contains { $0.hasPrefix(String(text.prefix(60))) } || out.sent < Date().addingTimeInterval(-180)
         }
         blocks = Self.blocks(events)
+    }
+
+    /// What the phone holds with a page of the PC: added at the end, or in place of the last turns when those changed.
+    static func merge(_ events: [ChatEvent], base: Int, with page: [ChatEvent], from start: Int, same: Bool) -> (events: [ChatEvent], base: Int) {
+        guard same, start >= base, start <= base + events.count else { return (page, start) }
+        return (Array(events.prefix(start - base)) + page, base)
+    }
+
+    /// The same words are drawn many times while a reply grows: they are read once.
+    private static var parsed: [String: [MarkdownBlock]] = [:]
+
+    private static func markdown(_ text: String) -> [MarkdownBlock] {
+        if let known = parsed[text] { return known }
+        if parsed.count > 900 { parsed.removeAll() }
+        let blocks = Markdown.parse(text)
+        parsed[text] = blocks
+        return blocks
     }
 
     private static func comparable(_ text: String) -> String {
@@ -228,7 +300,7 @@ final class ChatModel: ObservableObject {
                     activity.append(event)
                 } else {
                     closeActivity()
-                    parts.append(.text(Markdown.parse(event.text), event.text))
+                    parts.append(.text(markdown(event.text), event.text))
                 }
             }
         }
@@ -236,11 +308,40 @@ final class ChatModel: ObservableObject {
         return blocks
     }
 
-    func send(_ text: String) {
+    func send(_ text: String, images: [String] = []) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !gone else { return }
-        outgoing.append(Outgoing(text: trimmed))
-        writer.sendLine(trimmed, bracketed: trimmed.contains("\n"))
+        guard !trimmed.isEmpty || !images.isEmpty, !gone else { return }
+        let command = trimmed.hasPrefix("/")
+        // the agent's menus answer a command on its screen, not in the conversation
+        if !command { outgoing.append(Outgoing(text: trimmed.isEmpty ? "[Imagen]" : trimmed)) }
+        if ide {
+            act(TerminalCommand(op: "ideSend", pane: pane, text: trimmed, images: images))
+        } else {
+            writer.sendLine(trimmed, bracketed: trimmed.contains("\n"))
+        }
+    }
+
+    func interrupt() {
+        if ide { act(TerminalCommand(op: "ideStop", pane: pane)) } else { key("\u{1b}") }
+    }
+
+    func answer(_ ask: IdeControls.Ask, option: String, answers: [String: String] = [:]) {
+        act(TerminalCommand(op: "ideAnswer", pane: pane, request: ask.id, option: option, answers: answers))
+    }
+
+    func set(_ key: String, _ value: String) {
+        act(TerminalCommand(op: "ideSet", pane: pane, key: key, value: value))
+    }
+
+    private func act(_ command: TerminalCommand) {
+        Task {
+            do {
+                let _: Acknowledgement = try await client.request("terminal_command", body: command)
+            } catch {
+                if command.op == "ideSend" { outgoing.removeAll { $0.text == command.text || command.text?.isEmpty == true } }
+                problem = readableError(error)
+            }
+        }
     }
 
     func key(_ keys: String) {
@@ -279,12 +380,17 @@ struct ChatScreen: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var closing = false
+    /// The agent's screen, kept in sight after a `/` command (they open menus there).
+    @State private var watching = false
+    @StateObject private var commands: CommandCatalog
 
     init(desk: DeskModel, route: TerminalRoute, path: Binding<NavigationPath>) {
         self.desk = desk
         self.route = route
         _path = path
-        _chat = StateObject(wrappedValue: ChatModel(client: desk.client, pane: route.pane))
+        let ide = desk.layout?.tab(route.tab)?.panes.first { $0.id == route.pane }?.isIde == true
+        _chat = StateObject(wrappedValue: ChatModel(client: desk.client, pane: route.pane, ide: ide))
+        _commands = StateObject(wrappedValue: CommandCatalog(client: desk.client, pane: route.pane, available: desk.layout?.manage == true))
         _project = StateObject(wrappedValue: ProjectModel(client: desk.client, pane: route.pane))
     }
 
@@ -295,13 +401,14 @@ struct ChatScreen: View {
 
     var body: some View {
         Group {
-            if chat.supported == false {
-                TerminalScreen(desk: desk, route: route)
+            if chat.supported == false, !chat.ide {
+                TerminalScreen(desk: desk, route: route, path: $path, conversation: false)
             } else {
                 conversation
             }
         }
         .onAppear { chat.start(); project.refresh() }
+        .task { await commands.load() }
         .onDisappear { chat.stop() }
         .onChange(of: phase) { _, phase in
             if phase == .active { chat.start() } else if phase == .background { chat.stop() }
@@ -319,12 +426,18 @@ struct ChatScreen: View {
             messages
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     VStack(spacing: 8) {
-                        if pane?.agent?.status == "blocked" {
-                            AnswerCard(client: desk.client, pane: route.pane, agent: agentName, chat: chat) {
-                                path.append(TerminalRoute(tab: route.tab, pane: route.pane, terminal: true))
+                        if chat.ide {
+                            ForEach(chat.controls?.asks ?? []) { ask in AskCard(ask: ask, chat: chat).id(ask.id) }
+                        } else if pane?.agent?.status == "blocked" || watching {
+                            AnswerCard(client: desk.client, pane: route.pane, agent: agentName, chat: chat,
+                                       waiting: pane?.agent?.status == "blocked", openTerminal: showTerminal) {
+                                withAnimation(.snappy) { watching = false }
                             }
                         }
-                        Composer(chat: chat, agentName: agentName)
+                        if chat.ide, let controls = chat.controls { IdeBar(controls: controls, chat: chat) }
+                        Composer(chat: chat, commands: commands, agentName: agentName) {
+                            if !chat.ide { withAnimation(.snappy) { watching = true } }
+                        }
                     }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
@@ -343,9 +456,7 @@ struct ChatScreen: View {
                     switch destination {
                     case let .project(projectRoute): path.append(projectRoute)
                     case let .notebook(notebook): path.append(notebook)
-                    case let .tab(next):
-                        path.removeLast()
-                        path.append(next)
+                    case let .tab(next): path.replaceLast(with: next)
                     }
                 }
                 .transition(.move(edge: .trailing))
@@ -366,6 +477,9 @@ struct ChatScreen: View {
         .toolbar {
             ToolbarItem(placement: .principal) { header }
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if !chat.ide {
+                    Button("Ver la terminal", systemImage: "terminal", action: showTerminal)
+                }
                 moreMenu
                 Button {
                     withAnimation(.snappy) { panelOpen.toggle() }
@@ -378,9 +492,9 @@ struct ChatScreen: View {
                 .accessibilityLabel("Pestañas y proyecto")
             }
         }
-        .alert("Renombrar pestaña", isPresented: $renaming) {
+        .alert("Renombrar agente", isPresented: $renaming) {
             TextField("Nombre", text: $newName)
-            Button("Guardar") { Task { await desk.run(TerminalCommand(op: "rename", tab: route.tab, name: newName)) } }
+            Button("Guardar") { Task { await desk.rename(pane: route.pane, tab: route.tab, to: newName) } }
             Button("Cancelar", role: .cancel) {}
         }
         .confirmationDialog("¿Cerrar esta pestaña?", isPresented: $closing, titleVisibility: .visible) {
@@ -394,11 +508,15 @@ struct ChatScreen: View {
         }
     }
 
+    private func showTerminal() {
+        path.replaceLast(with: TerminalRoute(tab: route.tab, pane: route.pane, terminal: true))
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
             AgentIcon(agent: pane?.agent?.id, size: 18)
             VStack(spacing: 0) {
-                Text(chat.title ?? tab?.name ?? agentName)
+                Text(pane?.givenName ?? chat.title ?? tab?.name ?? agentName)
                     .font(.headline)
                     .lineLimit(1)
                 if let branch = project.git?.branch, !branch.isEmpty {
@@ -413,13 +531,16 @@ struct ChatScreen: View {
 
     private var moreMenu: some View {
         Menu {
-            Button("Ver la terminal", systemImage: "terminal") {
-                path.append(TerminalRoute(tab: route.tab, pane: route.pane, terminal: true))
-            }
+            if !chat.ide { Button("Ver la terminal", systemImage: "terminal", action: showTerminal) }
             Button("Control de código", systemImage: "arrow.triangle.branch") { path.append(ProjectRoute.git(tab: route.tab, pane: route.pane)) }
             Button("Archivos", systemImage: "folder") { path.append(ProjectRoute.files(tab: route.tab, pane: route.pane, path: "")) }
             Divider()
-            Button("Renombrar pestaña", systemImage: "pencil") { newName = tab?.name ?? ""; renaming = true }
+            Button("Renombrar", systemImage: "pencil") { newName = pane?.shownName ?? tab?.name ?? ""; renaming = true }
+            if desk.layout?.manage == true, let pane {
+                Button(pane.pinned == true ? "Quitar de fijados" : "Fijar arriba", systemImage: pane.pinned == true ? "pin.slash" : "pin") {
+                    Task { await desk.run(TerminalCommand(op: "pinPane", pane: pane.id, pinned: pane.pinned != true)) }
+                }
+            }
             if tab?.parked == true {
                 Button("Recuperar pestaña", systemImage: "tray.and.arrow.up") { Task { await desk.run(TerminalCommand(op: "unpark", tab: route.tab)) } }
             } else {
@@ -461,12 +582,15 @@ struct ChatScreen: View {
                         ReplyView(parts: parts, turn: turns[id]) { turn in
                             path.append(ProjectRoute.turn(tab: route.tab, pane: route.pane, turn: turn.id))
                         } onTerminal: {
-                            path.append(TerminalRoute(tab: route.tab, pane: route.pane, terminal: true))
+                            if !chat.ide { showTerminal() }
                         }
                     }
                 }
                 ForEach(chat.outgoing) { message in
                     UserBubble(text: message.text).opacity(0.6)
+                }
+                if let message = chat.controls?.message {
+                    Label(message, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Theme.warn)
                 }
                 if chat.working {
                     WorkingRow(agent: agentName)
@@ -670,16 +794,42 @@ private struct ActivityRow: View {
 
 private struct Composer: View {
     @ObservedObject var chat: ChatModel
+    @ObservedObject var commands: CommandCatalog
     let agentName: String
+    let onCommand: () -> Void
+    @State private var listing = false
+    /// Photos for an IDE chat, sent with the message.
+    @State private var photos: [String] = []
     @StateObject private var dictation = Dictation()
     @State private var draft = ""
     @State private var photo: PhotosPickerItem?
     @State private var uploading = false
     @FocusState private var focused: Bool
 
-    private var hasText: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var hasText: Bool { !photos.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
+        VStack(spacing: 8) {
+            if focused { CommandSuggestions(catalog: commands, draft: $draft) }
+            if !photos.isEmpty {
+                Button { photos.removeAll() } label: {
+                    Label(photos.count == 1 ? "1 foto adjunta" : "\(photos.count) fotos adjuntas", systemImage: "xmark.circle.fill")
+                        .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Quitar las fotos adjuntas")
+            }
+            field
+        }
+        .sheet(isPresented: $listing) {
+            CommandList(catalog: commands, agent: agentName) { command in
+                draft = command.draft
+                focused = true
+            }
+        }
+    }
+
+    private var field: some View {
         HStack(alignment: .bottom, spacing: 8) {
             PhotosPicker(selection: $photo, matching: .images) {
                 ZStack {
@@ -696,6 +846,14 @@ private struct Composer: View {
                 .lineLimit(1...6)
                 .focused($focused)
                 .padding(.vertical, 10)
+            if commands.available, draft.isEmpty {
+                Button { listing = true } label: {
+                    Text("/").font(.system(size: 20, weight: .semibold, design: .monospaced)).frame(width: 36, height: 42)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Comandos de \(agentName)")
+            }
             trailing
         }
         .padding(6)
@@ -725,7 +883,7 @@ private struct Composer: View {
             .disabled(chat.gone)
             .accessibilityLabel("Enviar")
         } else if chat.working && !dictation.listening {
-            Button { chat.key("\u{1b}") } label: {
+            Button { chat.interrupt() } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(Theme.background)
@@ -753,7 +911,9 @@ private struct Composer: View {
         if dictation.listening { dictation.stop() }
         let text = draft
         draft = ""
-        chat.send(text)
+        chat.send(text, images: photos)
+        photos.removeAll()
+        if text.hasPrefix("/") { onCommand() }
     }
 
     private func attach(_ item: PhotosPickerItem) async {
@@ -767,6 +927,10 @@ private struct Composer: View {
             return
         }
         if let path = await chat.upload(image) {
+            if chat.ide {
+                photos.append(path)
+                return
+            }
             draft = (draft.isEmpty || draft.hasSuffix(" ") ? draft : draft + " ") + path + " "
             focused = true
         }
@@ -781,10 +945,15 @@ private struct AnswerCard: View {
     let pane: String
     let agent: String
     @ObservedObject var chat: ChatModel
+    /// The agent asked something; otherwise its screen is only in sight after a command.
+    let waiting: Bool
     let openTerminal: () -> Void
+    let close: () -> Void
     @StateObject private var screen: ScreenMirror
 
-    init(client: MobileClient, pane: String, agent: String, chat: ChatModel, openTerminal: @escaping () -> Void) {
+    init(client: MobileClient, pane: String, agent: String, chat: ChatModel, waiting: Bool, openTerminal: @escaping () -> Void, close: @escaping () -> Void) {
+        self.waiting = waiting
+        self.close = close
         self.client = client
         self.pane = pane
         self.agent = agent
@@ -797,35 +966,48 @@ private struct AnswerCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("\(agent) necesita tu respuesta", systemImage: "bell.badge.fill")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.warn)
-            if !lines.isEmpty {
-                ScrollView {
-                    Text(lines.joined(separator: "\n"))
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(.primary.opacity(0.85))
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Label(waiting ? "\(agent) necesita tu respuesta" : "Pantalla de \(agent)", systemImage: waiting ? "bell.badge.fill" : "terminal")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(waiting ? Theme.warn : Theme.ink)
+                Spacer()
+                if !waiting {
+                    Button("Ocultar la pantalla", systemImage: "xmark", action: close)
+                        .labelStyle(.iconOnly).font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        .frame(width: 32, height: 28).contentShape(Rectangle())
                 }
-                .frame(maxHeight: 170)
-                .defaultScrollAnchor(.bottom)
+            }
+            if !lines.isEmpty {
+                ScrollView([.vertical, .horizontal]) {
+                    Text(lines.joined(separator: "\n"))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.primary.opacity(0.85))
+                        .fixedSize()
+                }
+                .frame(height: min(220, CGFloat(lines.count) * 14 + 4))
+                .defaultScrollAnchor(.bottomLeading)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     answer("1") { chat.key("1") }
                     answer("2") { chat.key("2") }
                     answer("3") { chat.key("3") }
-                    answer("Enter") { chat.key("\r") }
-                    answer("Esc") { chat.key("\u{1b}") }
                     answer("↑") { chat.key("\u{1b}[A") }
                     answer("↓") { chat.key("\u{1b}[B") }
+                    answer("Enter") { chat.key("\r") }
+                    answer("Esc") { chat.key("\u{1b}") }
+                    answer("←") { chat.key("\u{1b}[D") }
+                    answer("→") { chat.key("\u{1b}[C") }
+                    answer("Tab") { chat.key("\t") }
+                    answer("Espacio") { chat.key(" ") }
                     answer("Terminal", action: openTerminal)
                 }
             }
         }
         .padding(12)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.orange.opacity(0.35)))
+        .background((waiting ? Color.orange : Theme.ink).opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke((waiting ? Color.orange : Theme.ink).opacity(waiting ? 0.35 : 0.12)))
         .onAppear { screen.start() }
         .onDisappear { screen.stop() }
     }
@@ -839,6 +1021,159 @@ private struct AnswerCard: View {
                 .background(Theme.ink.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A permission or a question of an IDE chat, answered with its own buttons.
+private struct AskCard: View {
+    let ask: IdeControls.Ask
+    @ObservedObject var chat: ChatModel
+    @State private var picked: [Int: Set<String>] = [:]
+    @State private var written: [Int: String] = [:]
+    @State private var sent = false
+
+    private var isQuestion: Bool { ask.kind == "question" && !ask.questions.isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(ask.title, systemImage: isQuestion ? "questionmark.circle.fill" : "hand.raised.fill")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.warn)
+            if isQuestion { questions } else { permission }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.orange.opacity(0.35)))
+        .disabled(sent)
+        .opacity(sent ? 0.6 : 1)
+        // an answer that did not arrive can be given again
+        .onChange(of: chat.problem) { _, problem in if problem != nil { sent = false } }
+    }
+
+    @ViewBuilder
+    private var permission: some View {
+        if let text = ask.command ?? ask.description, !text.isEmpty {
+            ScrollView {
+                Text(text).font(ask.command == nil ? .footnote : .system(size: 12, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 130)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(ask.options) { option in
+            button(option.label, strong: option.kind.hasPrefix("allow")) { chat.answer(ask, option: option.id) }
+        }
+    }
+
+    private var questions: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(ask.questions.enumerated()), id: \.offset) { index, question in
+                        Text(question.question).font(.callout.weight(.medium))
+                        ForEach(question.options, id: \.label) { option in
+                            let on = picked[index]?.contains(option.label) == true
+                            Button { pick(option.label, in: index, several: question.multiSelect == true) } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(on ? Theme.accent : .secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option.label).font(.callout)
+                                        if let detail = option.description, !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                        TextField("Otra respuesta", text: Binding(get: { written[index] ?? "" }, set: { written[index] = $0 }))
+                            .font(.callout).padding(8).background(Theme.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+            }
+            .frame(maxHeight: 300)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                button("Responder", strong: true) { chat.answer(ask, option: "submit", answers: answers()) }
+                    .disabled(ask.questions.indices.contains { reply($0).isEmpty })
+                button("Omitir", strong: false) { chat.answer(ask, option: "reject_once") }
+            }
+        }
+    }
+
+    private func pick(_ label: String, in index: Int, several: Bool) {
+        var chosen = picked[index] ?? []
+        if chosen.contains(label) { chosen.remove(label) } else if several { chosen.insert(label) } else { chosen = [label] }
+        picked[index] = chosen
+    }
+
+    private func reply(_ index: Int) -> String {
+        let own = (written[index] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let chosen = ask.questions[index].options.map(\.label).filter { picked[index]?.contains($0) == true }
+        return (chosen + (own.isEmpty ? [] : [own])).joined(separator: ", ")
+    }
+
+    private func answers() -> [String: String] {
+        var all: [String: String] = [:]
+        for (index, question) in ask.questions.enumerated() {
+            all[question.question] = reply(index)
+            if let header = question.header, !header.isEmpty { all[header] = reply(index) }
+        }
+        return all
+    }
+
+    private func button(_ title: String, strong: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            sent = true
+            action()
+        } label: {
+            Text(title).font(.callout.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 38)
+                .background(strong ? Theme.accent.opacity(0.25) : Theme.ink.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// How an IDE chat works: its model, what it may do without asking and how much it reasons.
+private struct IdeBar: View {
+    let controls: IdeControls
+    let chat: ChatModel
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                if controls.queued > 0 {
+                    Label("\(controls.queued) en cola", systemImage: "tray.full").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 6)
+                }
+                menu("Modelo", "cpu", controls.models, controls.model, key: "model")
+                menu("Permisos", "hand.raised", controls.modes, controls.mode, key: "permission_mode")
+                menu("Razonamiento", "brain", controls.efforts, controls.effort, key: "effort")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ title: String, _ symbol: String, _ choices: [IdeControls.Choice], _ current: String?, key: String) -> some View {
+        if choices.count > 1 {
+            Menu {
+                Section(title) {
+                    ForEach(choices) { choice in
+                        Button { chat.set(key, choice.id) } label: {
+                            if choice.id == current { Label(choice.label, systemImage: "checkmark") } else { Text(choice.label) }
+                        }
+                    }
+                }
+            } label: {
+                Label(choices.first { $0.id == current }?.label ?? title, systemImage: symbol)
+                    .font(.footnote.weight(.medium)).lineLimit(1)
+                    .padding(.horizontal, 11).frame(minHeight: 32)
+                    .background(Theme.ink.opacity(0.10), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title): \(choices.first { $0.id == current }?.label ?? "sin elegir")")
+        }
     }
 }
 
@@ -893,7 +1228,7 @@ final class ScreenMirror: ObservableObject {
         guard let terminal else { return }
         if !chunk.data.isEmpty { terminal.feed(text: chunk.data) }
         offset = chunk.end
-        lines = ScreenText.lines(of: terminal, count: 14)
+        lines = ScreenText.lines(of: terminal, count: 24)
     }
 }
 

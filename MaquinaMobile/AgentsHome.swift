@@ -344,7 +344,7 @@ struct RequestCard: View {
             if request.desktopOnly {
                 Label("Se aprueba en la computadora", systemImage: "desktopcomputer").font(.footnote).foregroundStyle(.secondary)
             } else if request.kind == "approve" {
-                HStack(spacing: 8) {
+                ButtonFlow {
                     Button("Permitir") { send(AnswerRequest(id: request.id, allow: true)) }.buttonStyle(PillButtonStyle(tint: Theme.action))
                     if request.always { Button("Siempre") { send(AnswerRequest(id: request.id, allow: true, always: true)) }.buttonStyle(PillButtonStyle()) }
                     Button("Rechazar") { send(AnswerRequest(id: request.id, allow: false)) }.buttonStyle(PillButtonStyle(color: Theme.bad))

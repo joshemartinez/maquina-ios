@@ -168,7 +168,7 @@ struct CommandList: View {
             }
             .nightList()
             .searchable(text: $search, prompt: "Buscar un comando")
-            .navigationTitle("Comandos de \(agent)")
+            .navigationTitle("Comandos")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } } }
         }

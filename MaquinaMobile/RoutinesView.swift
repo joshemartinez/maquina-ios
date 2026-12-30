@@ -152,7 +152,7 @@ struct RoutineList: View {
             HStack(spacing: 12) {
                 AgentPicture(hub: hub, agent: routine.owner, size: 38)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(routine.name).font(.headline).lineLimit(1)
+                    Text(routine.name).font(.headline).lineLimit(2)
                     Text(routine.schedule.label).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
@@ -167,7 +167,7 @@ struct RoutineList: View {
                 }
                 .font(.footnote).foregroundStyle(.secondary)
             }
-            HStack(spacing: 8) {
+            ButtonFlow {
                 Button("Ejecutar ahora", systemImage: "play.fill") { run(hub, routine, "run") }
                 Button("Editar", systemImage: "pencil") { editing = Editing(hub: hub, routine: routine) }
             }

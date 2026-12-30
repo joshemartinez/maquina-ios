@@ -109,6 +109,54 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
+/// Buttons side by side, each on one line: those that do not fit go below, whatever the text size.
+struct ButtonFlow: Layout {
+    var spacing: CGFloat = 8
+    var centered = false
+
+    private func lines(_ subviews: Subviews, width: CGFloat) -> [[(index: Int, size: CGSize)]] {
+        var lines: [[(index: Int, size: CGSize)]] = []
+        var used: CGFloat = 0
+        for (index, view) in subviews.enumerated() {
+            var size = view.sizeThatFits(.unspecified)
+            if size.width > width { size = view.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+            if lines.isEmpty || used + spacing + size.width > width {
+                lines.append([(index, size)])
+                used = size.width
+            } else {
+                lines[lines.count - 1].append((index, size))
+                used += spacing + size.width
+            }
+        }
+        return lines
+    }
+
+    private func width(_ line: [(index: Int, size: CGSize)]) -> CGFloat {
+        line.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(line.count - 1)
+    }
+
+    private func height(_ line: [(index: Int, size: CGSize)]) -> CGFloat { line.map(\.size.height).max() ?? 0 }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let lines = lines(subviews, width: proposal.width ?? .infinity)
+        guard !lines.isEmpty else { return .zero }
+        return CGSize(width: lines.map { width($0) }.max() ?? 0, height: lines.reduce(0) { $0 + height($1) } + spacing * CGFloat(lines.count - 1))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        // half a point of room: the size asked for comes back rounded
+        for line in lines(subviews, width: bounds.width + 0.5) {
+            var x = bounds.minX + (centered ? max(0, (bounds.width - width(line)) / 2) : 0)
+            for item in line {
+                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(item.size))
+                x += item.size.width + spacing
+            }
+            y += height(line) + spacing
+        }
+    }
+}
+
 /// The label of a round glass button.
 struct RoundIcon: View {
     let symbol: String

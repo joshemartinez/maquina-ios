@@ -121,7 +121,7 @@ struct AgentDetailView: View {
                         Text(bot?.statusLabel ?? "").font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
-                HStack(spacing: 10) {
+                ButtonFlow(spacing: 10, centered: true) {
                     NavigationLink(value: Place.chat(machine: hub.id, agent: agent, thread: "new")) { Label("Conversación nueva", systemImage: "square.and.pencil") }
                     Button { save(ProfileChange(id: agent, paused: !(bot?.paused ?? false))) } label: {
                         Label(bot?.paused == true ? "Reanudar" : "Pausar", systemImage: bot?.paused == true ? "play.fill" : "pause.fill")

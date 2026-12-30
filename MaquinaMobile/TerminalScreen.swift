@@ -39,7 +39,6 @@ final class MirrorTerminalView: TerminalView {
 /// Hosts the terminal at the exact columns and rows of the PC's shell (the phone never resizes it): the largest
 /// text that fits, down to a readable minimum; wider shells scroll sideways.
 final class TerminalHostView: UIView {
-    static let background = UIColor(red: 0.047, green: 0.048, blue: 0.053, alpha: 1)
     /// Smaller than this is unreadable on a phone: wide shells scroll sideways instead.
     static let minimumFont: CGFloat = 7
 
@@ -53,16 +52,12 @@ final class TerminalHostView: UIView {
     private var pinchStart: CGFloat = 12
     /// Measured cells by text size (they only depend on the font and the screen).
     private var cells: [CGFloat: CGSize] = [:]
+    private var appliedScheme: ColorScheme?
 
     init() {
         terminal = MirrorTerminalView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), font: Self.font(12))
         super.init(frame: .zero)
-        backgroundColor = Self.background
         clipsToBounds = true
-        terminal.nativeBackgroundColor = Self.background
-        terminal.nativeForegroundColor = UIColor(white: 0.90, alpha: 1)
-        terminal.caretColor = UIColor(red: 0.33, green: 0.68, blue: 1, alpha: 1)
-        terminal.keyboardAppearance = .dark
         terminal.allowMouseReporting = false
         terminal.optionAsMetaKey = true
         scroller.alwaysBounceVertical = false
@@ -74,6 +69,19 @@ final class TerminalHostView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func applyAppearance(_ scheme: ColorScheme) {
+        guard appliedScheme != scheme else { return }
+        appliedScheme = scheme
+        let dark = scheme == .dark
+        backgroundColor = dark ? .black : .white
+        terminal.nativeBackgroundColor = dark ? .black : .white
+        terminal.nativeForegroundColor = dark ? UIColor(white: 0.90, alpha: 1) : .black
+        let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        terminal.caretColor = UIColor(Theme.accent).resolvedColor(with: traits)
+        terminal.keyboardAppearance = dark ? .dark : .light
+        terminal.setNeedsDisplay()
+    }
 
     static func font(_ size: CGFloat) -> UIFont { .monospacedSystemFont(ofSize: size, weight: .regular) }
 
@@ -458,7 +466,9 @@ private struct TerminalHost: UIViewRepresentable {
     let link: TerminalLink
 
     func makeUIView(context: Context) -> TerminalHostView { link.host }
-    func updateUIView(_ view: TerminalHostView, context: Context) {}
+    func updateUIView(_ view: TerminalHostView, context: Context) {
+        view.applyAppearance(context.environment.colorScheme)
+    }
 }
 
 // MARK: - Screens
@@ -550,12 +560,12 @@ private struct TerminalPaneView: View {
             status
             TerminalHost(link: link)
                 .overlay {
-                    if !link.ready && link.problem == nil { ProgressView().tint(.white) }
+                    if !link.ready && link.problem == nil { ProgressView().tint(Theme.ink) }
                 }
             quickKeys
             composer
         }
-        .background(Color(uiColor: TerminalHostView.background))
+        .background(Theme.background)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { options }
@@ -575,7 +585,7 @@ private struct TerminalPaneView: View {
     private var status: some View {
         if let problem = link.problem {
             Label(problem, systemImage: link.gone ? "xmark.octagon" : "wifi.exclamationmark")
-                .font(.caption).foregroundStyle(.orange)
+                .font(.caption).foregroundStyle(Theme.warn)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(.orange.opacity(0.12))
@@ -629,10 +639,10 @@ private struct TerminalPaneView: View {
             .font(.callout.weight(.medium).monospaced())
             .padding(.horizontal, 11)
             .frame(minWidth: 34, minHeight: 32)
-            .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+            .background(Theme.ink.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
     }
 
     private var composer: some View {
@@ -643,7 +653,7 @@ private struct TerminalPaneView: View {
                 .textInputAutocapitalization(agent == nil ? .never : .sentences)
                 .autocorrectionDisabled(agent == nil)
                 .padding(10)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+                .background(Theme.ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
                 .onSubmit(send)
             Button(action: send) {
                 Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))

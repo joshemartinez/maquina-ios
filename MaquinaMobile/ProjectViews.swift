@@ -130,19 +130,19 @@ struct ProjectScreen: View {
 
 private func lineCounts(added: Int?, removed: Int?) -> some View {
     HStack(spacing: 4) {
-        if let added { Text("+\(added)").foregroundStyle(.green) }
-        if let removed { Text("−\(removed)").foregroundStyle(.red) }
+        if let added { Text("+\(added)").foregroundStyle(Theme.good) }
+        if let removed { Text("−\(removed)").foregroundStyle(Theme.bad) }
     }
     .font(.caption.weight(.medium).monospacedDigit())
 }
 
 private func letterColor(_ letter: String) -> Color {
     switch letter {
-    case "A", "?": .green
-    case "D": .red
-    case "U": .orange
-    case "R": .blue
-    default: .yellow
+    case "A", "?": Theme.good
+    case "D": Theme.bad
+    case "U": Theme.warn
+    case "R": Theme.accent
+    default: Theme.warn
     }
 }
 
@@ -182,7 +182,7 @@ struct GitChangesView: View {
     var body: some View {
         List {
             if let problem = model.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warn)
             }
             if let git = model.git {
                 if !git.isRepo {
@@ -198,7 +198,7 @@ struct GitChangesView: View {
                             }
                         }
                         if let operation = git.operation, !operation.isEmpty {
-                            Label("Hay un \(operation) en curso", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            Label("Hay un \(operation) en curso", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warn)
                         }
                     }
                     let conflicts = git.files.filter(\.conflicted)
@@ -304,9 +304,9 @@ struct DiffLine: Identifiable, Hashable {
 
     var color: Color {
         switch kind {
-        case "+": Color(red: 0.55, green: 0.92, blue: 0.6)
-        case "-": Color(red: 1, green: 0.6, blue: 0.6)
-        case "@": Color(red: 0.6, green: 0.75, blue: 1)
+        case "+": Theme.good
+        case "-": Theme.bad
+        case "@": Theme.accent
         default: .primary.opacity(0.85)
         }
     }
@@ -335,7 +335,7 @@ struct FolderView: View {
     var body: some View {
         List {
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warn)
             }
             if let listing {
                 ForEach(listing.entries) { entry in
@@ -474,10 +474,10 @@ private struct CheckRow: View {
 
     private var look: (String, Color, String) {
         switch check.status {
-        case "passed": ("checkmark.circle.fill", .green, "Pasó")
-        case "failed": ("xmark.circle.fill", .red, check.code.map { "Falló (código \($0))" } ?? "Falló")
+        case "passed": ("checkmark.circle.fill", Theme.good, "Pasó")
+        case "failed": ("xmark.circle.fill", Theme.bad, check.code.map { "Falló (código \($0))" } ?? "Falló")
         case "running": ("clock.fill", .blue, "Ejecutándose")
-        case "error": ("exclamationmark.triangle.fill", .orange, "No se pudo ejecutar")
+        case "error": ("exclamationmark.triangle.fill", Theme.warn, "No se pudo ejecutar")
         default: ("minus.circle", .secondary, "Omitida")
         }
     }
@@ -555,6 +555,7 @@ struct TurnChangesView: View {
 enum SideDestination {
     case project(ProjectRoute)
     case tab(TerminalRoute)
+    case notebook(NotebookRoute)
 }
 
 /// Slides in from the right: the project (branch, source control, files, checks) and the space's tabs.
@@ -592,7 +593,15 @@ struct SidePanel: View {
             Divider().padding(.vertical, 12).padding(.horizontal, 20)
             ScrollView {
                 VStack(spacing: 4) {
-                    ForEach(tabs) { tab in tabRow(tab) }
+                    ForEach(tabs) { tab in
+                        if tab.preferredPane != nil { tabRow(tab) }
+                        ForEach(tab.notePanes) { pane in
+                            let title = tab.notePanes.count == 1 ? tab.name : pane.title
+                            row(title, systemImage: "note.text") {
+                                go(.notebook(NotebookRoute(space: tab.space, pane: pane.id, title: title)))
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, 10)
             }
@@ -603,13 +612,15 @@ struct SidePanel: View {
         }
         .frame(width: 318)
         .frame(maxHeight: .infinity)
-        .background(Color(white: 0.09).ignoresSafeArea())
+        .background(Theme.background.ignoresSafeArea())
         .confirmationDialog("¿Cerrar \(closing?.name ?? "la pestaña")?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), titleVisibility: .visible) {
             Button("Cerrar pestaña", role: .destructive) {
                 if let tab = closing { Task { await desk.run(TerminalCommand(op: "close", tab: tab.id)) } }
             }
         } message: {
-            Text("Se cierran sus shells en la PC y lo que esté corriendo en ellas.")
+            Text(closing?.notePanes.isEmpty == false
+                 ? "Se eliminarán también los blocs de notas de la pestaña."
+                 : "Se cierran sus shells en la PC y lo que esté corriendo en ellas.")
         }
     }
 
@@ -638,7 +649,7 @@ struct SidePanel: View {
                     Circle()
                         .fill(dotColor(pane))
                         .frame(width: 8, height: 8)
-                        .overlay(Circle().stroke(Color(white: 0.09), lineWidth: 2))
+                        .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                         .offset(x: 3, y: 3)
                 }
             Text(title).font(.system(size: 17, weight: .medium)).lineLimit(1)
@@ -653,7 +664,7 @@ struct SidePanel: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(selected ? Color.white.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 14))
+        .background(selected ? Theme.ink.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 14))
         .contentShape(Rectangle())
         .onTapGesture {
             guard !selected, let pane else { return }
@@ -672,9 +683,12 @@ struct SidePanel: View {
 
     private var newTabButton: some View {
         Menu {
-            Button("Terminal", systemImage: "terminal") { Task { await open(agent: nil) } }
+            Button("Terminal", systemImage: "terminal") { Task { await open(TerminalCommand(op: "new", space: space?.id)) } }
+            if let layout = desk.layout, let space {
+                RemoteTerminalActions(layout: layout, space: space.id, launch: open)
+            }
             ForEach(desk.layout?.agents ?? []) { agent in
-                Button(agent.label) { Task { await open(agent: agent.id) } }
+                Button(agent.label) { Task { await open(TerminalCommand(op: "new", space: space?.id, agent: agent.id)) } }
             }
         } label: {
             Label("Nueva pestaña", systemImage: "plus")
@@ -687,9 +701,8 @@ struct SidePanel: View {
         .disabled(desk.busy)
     }
 
-    private func open(agent: String?) async {
-        guard let space = space?.id,
-              let pane = await desk.run(TerminalCommand(op: "new", space: space, agent: agent)) else { return }
+    private func open(_ command: TerminalCommand) async {
+        guard command.space != nil, let pane = await desk.run(command) else { return }
         // the PC lists the new tab a moment later
         for _ in 0..<20 {
             if let tab = desk.layout?.tabs.first(where: { $0.panes.contains { $0.id == pane } }) {

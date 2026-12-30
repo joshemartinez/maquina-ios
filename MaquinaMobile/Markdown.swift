@@ -152,8 +152,8 @@ enum Markdown {
         }
         for run in attributed.runs {
             if let intent = run.inlinePresentationIntent, intent.contains(.code) {
-                attributed[run.range].backgroundColor = Color.white.opacity(0.09)
-                attributed[run.range].foregroundColor = Color(red: 0.70, green: 0.87, blue: 1)
+                attributed[run.range].backgroundColor = Theme.ink.opacity(0.09)
+                attributed[run.range].foregroundColor = Theme.accent
             }
         }
         return attributed
@@ -217,7 +217,7 @@ struct MarkdownView: View {
                 }
                 .padding(12)
             }
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+            .background(Theme.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
         case .rule:
             Divider()
         }
@@ -254,7 +254,7 @@ struct CodeBlock: View {
                     .padding(.bottom, 12)
             }
         }
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .background(Theme.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 

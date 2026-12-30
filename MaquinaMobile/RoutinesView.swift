@@ -267,7 +267,8 @@ private struct RoutineEditor: View {
                         HStack {
                             ForEach(0..<7, id: \.self) { day in
                                 Button { if days.contains(day) { days.remove(day) } else { days.insert(day) } } label: {
-                                    Text(Plan.dayLetters[day]).font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 36)
+                                    Text(Plan.dayLetters[day]).font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(days.isEmpty || days.contains(day) ? Color.white : Theme.ink).frame(maxWidth: .infinity, minHeight: 36)
                                         .background(days.isEmpty || days.contains(day) ? Theme.action : Theme.glass, in: Circle())
                                 }
                                 .buttonStyle(.plain)
@@ -299,7 +300,6 @@ private struct RoutineEditor: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private func save() {

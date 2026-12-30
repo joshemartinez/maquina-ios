@@ -48,6 +48,13 @@ final class AgentTests: XCTestCase {
         XCTAssertNotNil(catalog.groups.first?.looks.first.flatMap { Data(base64Encoded: $0.data) }.flatMap(UIImage.init(data:)))
         let folders: FolderPage = try await client.request("folders")
         XCTAssertEqual(folders.folders.first?.kind, "project")
+        let layout: DeskLayout = try await client.request("terminals")
+        XCTAssertTrue(layout.projects)
+        XCTAssertEqual(layout.spaces.first?.icon, "globe")
+        XCTAssertEqual(layout.ssh.first?.id, "dev")
+        XCTAssertEqual(layout.wsl.first, "Ubuntu")
+        XCTAssertEqual(layout.tab("t3")?.notePanes.first?.noteCount, 2)
+        XCTAssertNil(layout.tab("t3")?.preferredPane)
     }
 
     func testAChangeSendsOnlyWhatChanged() throws {

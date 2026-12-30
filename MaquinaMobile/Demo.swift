@@ -50,14 +50,29 @@ struct Demo {
 }
 
 struct DemoWire: Wire {
-    private struct Ask: Decodable { let action: String }
+    private struct Ask: Decodable {
+        struct Body: Decodable {
+            let op: String?
+            let since: UInt64?
+        }
+        let action: String
+        let body: Body?
+    }
 
     func reset() async {}
     func path() async -> LinkPath? { LinkPath(isDirect: true, milliseconds: 21) }
 
     func exchange(_ request: Data) async throws -> Data {
-        let action = try JSONDecoder().decode(Ask.self, from: request).action
+        let ask = try JSONDecoder().decode(Ask.self, from: request)
+        let action = ask.action == "terminal_command" ? ask.body?.op ?? ask.action : ask.action
         if action == "pulse" { try await Task.sleep(for: .seconds(1)) }
+        if action == "terminal_read", let offset = ask.body?.since {
+            try await Task.sleep(for: .seconds(2))
+            return Data(#"{"status":200,"body":{"data":"","end":\#(offset),"reset":false,"cols":48,"rows":30,"running":true}}"#.utf8)
+        }
+        if action == "terminal_chat" {
+            return Data(#"{"status":200,"body":{"supported":false}}"#.utf8)
+        }
         let now = Int(Date().timeIntervalSince1970 * 1000)
         let body = (Self.answers[action] ?? #"{"ok":true}"#).replacingOccurrences(of: "NOW", with: String(now)).replacingOccurrences(of: "BEFORE", with: String(now - 47_000))
         return Data(#"{"status":200,"body":\#(body)}"#.utf8)
@@ -90,8 +105,23 @@ struct DemoWire: Wire {
         {"routines":[{"id":"1","ownerKind":"agent","owner":"iris","name":"Correo de la mañana","instruction":"Resume los correos nuevos y dime cuáles debo responder.","schedule":{"kind":"daily","time":"08:00","days":[0,1,2,3,4]},"runIn":"chat","paused":false,"nextRun":NOW,"runs":[{"id":"1","status":"succeeded","summary":"Dos correos por responder","error":null,"thread":"","at":BEFORE}]}]}
         """,
         "terminals": """
-        {"spaces":[{"id":"s","name":"Web","root":null,"active":true}],"agents":[],"tabs":[]}
+        {"projects":true,"spaces":[
+          {"id":"s","name":"Tienda online","root":"D:/Proyectos/tienda","active":true,"icon":"globe"},
+          {"id":"api","name":"API de pedidos","root":"D:/Proyectos/api","icon":"database"},
+          {"id":"ios","name":"Maquina para iOS","root":"D:/Proyectos/ios","icon":"smartphone"},
+          {"id":"docs","name":"Documentación","root":"D:/Proyectos/docs","icon":"book"}
+        ],"agents":[{"id":"codex","label":"Codex"}],"ssh":[{"id":"dev","label":"Servidor de pruebas"}],"wsl":["Ubuntu","Debian"],"tabs":[
+          {"id":"t1","space":"s","name":"Servidor local","panes":[{"id":"a","title":"Servidor local","kind":"terminal","cwd":"D:/Proyectos/tienda","shell":"running"}]},
+          {"id":"t2","space":"s","name":"Revisión de pagos","panes":[{"id":"b","title":"Revisión de pagos","kind":"terminal","cwd":"D:/Proyectos/tienda","shell":"running","agent":{"id":"codex","name":"Codex","status":"working"}}]},
+          {"id":"t3","space":"s","name":"Notas del proyecto","panes":[{"id":"c","title":"Notas","kind":"notes","noteCount":2}]},
+          {"id":"t4","space":"api","name":"Servidor de pruebas","panes":[{"id":"d","title":"SSH","kind":"terminal","profile":"SSH","shell":"running"}]},
+          {"id":"t5","space":"api","name":"WSL · Ubuntu","panes":[{"id":"e","title":"WSL","kind":"terminal","profile":"WSL · Ubuntu","shell":"running"}]},
+          {"id":"t6","space":"ios","name":"Compilación","panes":[{"id":"f","title":"Compilación","kind":"terminal","shell":"running"}]},
+          {"id":"t7","space":"docs","name":"Guía","panes":[{"id":"g","title":"Guía","kind":"notes","noteCount":1}]}
+        ]}
         """,
+        "readNotes": ##"{"notes":[{"id":"1","title":"Tareas","content":"# Tareas\n\n- [x] Revisar el carrito\n- [ ] Probar el pago","updatedAt":NOW},{"id":"2","title":"Lanzamiento","content":"Revisar el servidor de pruebas antes de publicar."}]}"##,
+        "terminal_read": #"{"data":"PS D:\\Proyectos\\tienda> pnpm dev\r\nServidor listo en el puerto 5173","end":62,"reset":true,"cols":48,"rows":30,"running":true}"#,
         "info": #"{"version":"0.1.0","features":["agents","looks"]}"#,
         "bot_looks": DemoLooks.catalog,
         "bot_look": DemoLooks.picture,

@@ -7,6 +7,7 @@ struct ComputerInfo: Decodable, Sendable {
 }
 
 struct SettingsView: View {
+    @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
     @AppStorage(AppLock.key) private var locks = false
     @AppStorage("terminal.fontSize") private var fontSize = 12.0
 
@@ -14,6 +15,24 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
+                    GlassSection {
+                        Menu {
+                            Picker("Tema", selection: $appearance) {
+                                ForEach(AppAppearance.allCases, id: \.self) { option in
+                                    Label(option.title, systemImage: option.symbol).tag(option)
+                                }
+                            }
+                        } label: {
+                            InfoRow(symbol: appearance.symbol, title: "Tema") {
+                                HStack(spacing: 6) {
+                                    Text(appearance.title)
+                                    Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                                }
+                            }
+                        }
+                        .accessibilityLabel("Tema")
+                        .accessibilityValue(appearance.title)
+                    }
                     MachineRows()
                     GlassSection("Avisos y privacidad") {
                         NavigationLink { NoticesView() } label: { InfoRow(symbol: "bell.badge", title: "Avisos", detail: "Respuestas, permisos y grupos") }

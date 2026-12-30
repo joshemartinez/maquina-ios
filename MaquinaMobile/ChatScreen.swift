@@ -342,6 +342,7 @@ struct ChatScreen: View {
                     withAnimation(.snappy) { panelOpen = false }
                     switch destination {
                     case let .project(projectRoute): path.append(projectRoute)
+                    case let .notebook(notebook): path.append(notebook)
                     case let .tab(next):
                         path.removeLast()
                         path.append(next)
@@ -387,7 +388,9 @@ struct ChatScreen: View {
                 Task { await desk.run(TerminalCommand(op: "close", tab: route.tab)) }
             }
         } message: {
-            Text("Se cierran sus shells en la PC y lo que esté corriendo en ellas.")
+            Text(tab?.notePanes.isEmpty == false
+                 ? "Se eliminarán también los blocs de notas de la pestaña."
+                 : "Se cierran sus shells en la PC y lo que esté corriendo en ellas.")
         }
     }
 
@@ -434,7 +437,7 @@ struct ChatScreen: View {
             LazyVStack(alignment: .leading, spacing: 22) {
                 if let problem = chat.problem {
                     Label(problem, systemImage: chat.gone ? "xmark.octagon" : "wifi.exclamationmark")
-                        .font(.callout).foregroundStyle(.orange)
+                        .font(.callout).foregroundStyle(Theme.warn)
                 }
                 if chat.olderHidden {
                     Text("Se muestran los mensajes más recientes.")
@@ -505,7 +508,7 @@ private struct UserBubble: View {
                 .textSelection(.enabled)
                 .padding(.horizontal, 15)
                 .padding(.vertical, 10)
-                .background(Color.white.opacity(0.11), in: RoundedRectangle(cornerRadius: 20))
+                .background(Theme.ink.opacity(0.11), in: RoundedRectangle(cornerRadius: 20))
         }
     }
 }
@@ -572,8 +575,8 @@ private struct ReplyView: View {
                         HStack(spacing: 6) {
                             Text(turn.changedFiles == 1 ? "1 archivo modificado" : "\(turn.changedFiles) archivos modificados")
                                 .foregroundStyle(.secondary)
-                            Text("+\(turn.added)").foregroundStyle(.green)
-                            Text("−\(turn.removed)").foregroundStyle(.red)
+                            Text("+\(turn.added)").foregroundStyle(Theme.good)
+                            Text("−\(turn.removed)").foregroundStyle(Theme.bad)
                             Spacer()
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                         }
@@ -680,7 +683,7 @@ private struct Composer: View {
         HStack(alignment: .bottom, spacing: 8) {
             PhotosPicker(selection: $photo, matching: .images) {
                 ZStack {
-                    Circle().fill(Color.white.opacity(0.10))
+                    Circle().fill(Theme.ink.opacity(0.10))
                     if uploading { ProgressView() } else { Image(systemName: "plus").font(.system(size: 20, weight: .medium)) }
                 }
                 .frame(width: 42, height: 42)
@@ -714,9 +717,9 @@ private struct Composer: View {
             Button(action: send) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(Theme.background)
                     .frame(width: 42, height: 42)
-                    .background(Circle().fill(.white))
+                    .background(Circle().fill(Theme.ink))
             }
             .buttonStyle(.plain)
             .disabled(chat.gone)
@@ -725,9 +728,9 @@ private struct Composer: View {
             Button { chat.key("\u{1b}") } label: {
                 Image(systemName: "stop.fill")
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(Theme.background)
                     .frame(width: 42, height: 42)
-                    .background(Circle().fill(.white))
+                    .background(Circle().fill(Theme.ink))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Interrumpir al agente")
@@ -739,7 +742,7 @@ private struct Composer: View {
                     .font(.system(size: 19, weight: .medium))
                     .symbolEffect(.variableColor.iterative, isActive: dictation.listening)
                     .frame(width: 42, height: 42)
-                    .background(Circle().fill(Color.white.opacity(dictation.listening ? 0.22 : 0.10)))
+                    .background(Circle().fill(Theme.ink.opacity(dictation.listening ? 0.22 : 0.10)))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(dictation.listening ? "Dejar de dictar" : "Dictar")
@@ -796,7 +799,7 @@ private struct AnswerCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("\(agent) necesita tu respuesta", systemImage: "bell.badge.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Theme.warn)
             if !lines.isEmpty {
                 ScrollView {
                     Text(lines.joined(separator: "\n"))
@@ -833,7 +836,7 @@ private struct AnswerCard: View {
                 .font(.callout.weight(.semibold))
                 .padding(.horizontal, 13)
                 .frame(minWidth: 40, minHeight: 34)
-                .background(Color.white.opacity(0.12), in: Capsule())
+                .background(Theme.ink.opacity(0.12), in: Capsule())
         }
         .buttonStyle(.plain)
     }

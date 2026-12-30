@@ -1,28 +1,62 @@
 import SwiftUI
 import UIKit
 
-/// The look of the whole app: glass on a neutral night, with blue for what can be pressed.
-enum Theme {
-    static let background = Color(red: 0.035, green: 0.037, blue: 0.042)
-    static let accent = Color(red: 0.33, green: 0.68, blue: 1.0)
-    static let action = Color(red: 0.03, green: 0.46, blue: 0.93)
-    static let glass = Color.white.opacity(0.075)
-    static let glassStrong = Color.white.opacity(0.14)
-    static let line = Color.white.opacity(0.10)
-    static let good = Color(red: 0.32, green: 0.86, blue: 0.60)
-    static let warn = Color(red: 1.0, green: 0.70, blue: 0.35)
-    static let bad = Color(red: 1.0, green: 0.45, blue: 0.47)
-    static let tool = Color(red: 0.16, green: 0.55, blue: 0.50)
+enum AppAppearance: String, CaseIterable {
+    case dark, light, system
+
+    static let storageKey = "appearance"
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .dark: .dark
+        case .light: .light
+        case .system: nil
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .dark: "Oscuro"
+        case .light: "Claro"
+        case .system: "Sistema"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .dark: "moon.fill"
+        case .light: "sun.max.fill"
+        case .system: "circle.lefthalf.filled"
+        }
+    }
 }
 
-/// The night behind every screen, with a faint light at the top.
+enum Theme {
+    static let background = adaptive(dark: 0x000000, light: 0xFFFFFF)
+    static let ink = Color(uiColor: .label)
+    static let glass = ink.opacity(0.075)
+    static let glassStrong = ink.opacity(0.14)
+    static let line = ink.opacity(0.10)
+    static let action = Color(red: 0.03, green: 0.42, blue: 0.85)
+    static let accent = adaptive(dark: 0x54ADFF, light: 0x005BC2)
+    static let good = adaptive(dark: 0x52DB99, light: 0x006A45)
+    static let warn = adaptive(dark: 0xFFB259, light: 0x884500)
+    static let bad = adaptive(dark: 0xFF7378, light: 0xB51E30)
+    static let tool = adaptive(dark: 0x47C5B4, light: 0x006861)
+
+    private static func adaptive(dark: Int, light: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb >> 16) / 255,
+                           green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+}
+
 struct Backdrop: View {
     var body: some View {
-        ZStack {
-            Theme.background
-            RadialGradient(colors: [.white.opacity(0.09), .clear], center: .init(x: 0.5, y: -0.08), startRadius: 0, endRadius: 420)
-        }
-        .ignoresSafeArea()
+        Theme.background.ignoresSafeArea()
     }
 }
 
@@ -31,10 +65,10 @@ extension View {
     func glass(_ radius: CGFloat = 22, tint: Color = Theme.glass) -> some View {
         background(tint, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
+                LinearGradient(colors: [Theme.ink.opacity(0.16), Theme.ink.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.8))
     }
 
-    /// Lists and forms on the app's backdrop instead of the system's grey.
+    /// Lists and forms use the same background as the rest of the app.
     func nightList() -> some View {
         scrollContentBackground(.hidden).background(Backdrop())
     }
@@ -45,15 +79,15 @@ extension View {
 }
 
 struct WideButtonStyle: ButtonStyle {
-    var tint: Color = Theme.action
+    var tint: Color?
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(tint == nil ? Color.white : Theme.ink)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .glass(26, tint: tint)
+            .glass(26, tint: tint ?? Theme.action)
             .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
             .animation(.snappy(duration: 0.18), value: configuration.isPressed)
@@ -61,16 +95,16 @@ struct WideButtonStyle: ButtonStyle {
 }
 
 struct PillButtonStyle: ButtonStyle {
-    var tint: Color = Theme.glassStrong
-    var color: Color = .white
+    var tint: Color?
+    var color: Color?
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(color)
+            .foregroundStyle(color ?? (tint == nil ? Theme.ink : .white))
             .padding(.horizontal, 16)
             .frame(minHeight: 38)
-            .glass(19, tint: tint)
+            .glass(19, tint: tint ?? Theme.glassStrong)
             .opacity(configuration.isPressed ? 0.65 : 1)
     }
 }
@@ -79,15 +113,15 @@ struct PillButtonStyle: ButtonStyle {
 struct RoundIcon: View {
     let symbol: String
     var size: CGFloat = 42
-    var tint: Color = Theme.glassStrong
+    var tint: Color?
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: size * 0.41, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(tint == nil ? Theme.ink : Color.white)
             .frame(width: size, height: size)
-            .background(tint, in: Circle())
-            .overlay(Circle().strokeBorder(.white.opacity(0.12), lineWidth: 0.8))
+            .background(tint ?? Theme.glassStrong, in: Circle())
+            .overlay(Circle().strokeBorder(Theme.ink.opacity(0.12), lineWidth: 0.8))
             .contentShape(Circle())
     }
 }

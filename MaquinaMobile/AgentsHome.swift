@@ -77,7 +77,7 @@ struct AgentsHome: View {
             .navigationDestination(for: Place.self) { place in PlaceView(place: place) }
             .sheet(item: $sheet) { sheet in
                 switch sheet {
-                case .machines: NavigationStack { MachinesView() }.preferredColorScheme(.dark)
+                case .machines: NavigationStack { MachinesView() }
                 case .newAgent: NewAgentView()
                 case .newGroup: NewGroupView()
                 }
@@ -317,7 +317,7 @@ struct RequestCard: View {
                     ScrollView {
                         Text(verbatim: details).font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .frame(maxHeight: 190).padding(10).background(.black.opacity(0.25), in: RoundedRectangle(cornerRadius: 14))
+                    .frame(maxHeight: 190).padding(10).background(Theme.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                 }
             }
             if request.desktopOnly {

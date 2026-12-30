@@ -6,6 +6,10 @@ struct DeskLayout: Decodable, Sendable, Equatable {
     let spaces: [DeskSpace]
     let tabs: [DeskTab]
     let agents: [AgentChoice]
+    var projects = false
+    var ssh: [AgentChoice] = []
+    var wsl: [String] = []
+    var boards: [DeskSpace] = []
 
     static let empty = DeskLayout(spaces: [], tabs: [], agents: [])
 
@@ -22,13 +26,17 @@ struct DeskLayout: Decodable, Sendable, Equatable {
 }
 
 extension DeskLayout {
-    private enum CodingKeys: String, CodingKey { case spaces, tabs, agents }
+    private enum CodingKeys: String, CodingKey { case spaces, tabs, agents, projects, ssh, wsl, boards }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         self.init(spaces: try values.decodeIfPresent([DeskSpace].self, forKey: .spaces) ?? [],
                   tabs: try values.decodeIfPresent([DeskTab].self, forKey: .tabs) ?? [],
-                  agents: try values.decodeIfPresent([AgentChoice].self, forKey: .agents) ?? [])
+                  agents: try values.decodeIfPresent([AgentChoice].self, forKey: .agents) ?? [],
+                  projects: try values.decodeIfPresent(Bool.self, forKey: .projects) ?? false,
+                  ssh: try values.decodeIfPresent([AgentChoice].self, forKey: .ssh) ?? [],
+                  wsl: try values.decodeIfPresent([String].self, forKey: .wsl) ?? [],
+                  boards: try values.decodeIfPresent([DeskSpace].self, forKey: .boards) ?? [])
     }
 }
 
@@ -43,6 +51,12 @@ struct DeskSpace: Decodable, Identifiable, Hashable, Sendable {
     let name: String
     let root: String?
     let active: Bool?
+    let icon: String?
+    let iconColor: String?
+    let image: String?
+    let notebooks: [NotebookHeader]?
+
+    var isBoard: Bool { notebooks != nil }
 }
 
 struct DeskTab: Decodable, Identifiable, Hashable, Sendable {
@@ -71,6 +85,7 @@ struct DeskTab: Decodable, Identifiable, Hashable, Sendable {
     }
 
     var terminalPanes: [DeskPane] { panes.filter(\.isTerminal) }
+    var notePanes: [DeskPane] { panes.filter { $0.kind == "notes" } }
 
     /// The most pressing agent state among the tab's shells.
     var agentStatus: String? {
@@ -90,6 +105,8 @@ struct DeskPane: Decodable, Identifiable, Hashable, Sendable {
     let cwd: String?
     let admin: Bool?
     let agent: PaneAgent?
+    let noteCount: Int?
+    let profile: String?
     /// running, exited or starting (terminal panes only)
     let shell: String?
     /// The agent's recorded turns in this shell, oldest first (PCs before 1.2 send none).
@@ -178,9 +195,9 @@ enum AgentState {
 
     static func color(_ status: String?) -> Color {
         switch status {
-        case "blocked": .orange
-        case "done": .cyan
-        case "working": .mint
+        case "blocked": Theme.warn
+        case "done": Theme.accent
+        case "working": Theme.tool
         default: .secondary
         }
     }
@@ -205,9 +222,16 @@ struct TerminalCommand: Encodable, Sendable {
     var tab: String?
     var pane: String?
     var name: String?
+    var profile: String?
+    var distro: String?
+    var content: String?
+    var root: String?
+    var icon: String?
+    var image: String?
 }
 
 private struct NewPane: Decodable, Sendable { let pane: String }
+private struct CreatedProject: Decodable, Sendable { let space: String }
 
 /// The terminal view of the PC, refreshed while it is on screen.
 @MainActor
@@ -217,20 +241,24 @@ final class DeskModel: ObservableObject {
     @Published var problem: String?
     @Published private(set) var outdated = false
     @Published var busy = false
+    @Published var actionError: String?
+    private var refreshNumber = 0
     /// Titles of the agents' conversations, by pane, as the phone learns them.
     @Published var titles: [String: String] = [:]
 
     init(client: MobileClient) { self.client = client }
 
     func refresh() async {
+        refreshNumber += 1
+        let number = refreshNumber
         do {
             let next: DeskLayout = try await client.request("terminals")
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, number == refreshNumber else { return }
             if next != layout { layout = next }
             problem = nil
             outdated = false
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, number == refreshNumber else { return }
             if let failure = error as? ConnectionError, failure.isOutdatedComputer {
                 outdated = true
             } else {
@@ -239,13 +267,19 @@ final class DeskModel: ObservableObject {
         }
     }
 
-    /// Asks the PC for a tab action; for a new tab, returns the id of its shell.
+    /// Returns the id of a new project or pane once the desktop has accepted the action.
     @discardableResult
     func run(_ command: TerminalCommand) async -> String? {
+        guard !busy else { return nil }
         busy = true
         defer { busy = false }
         do {
-            if command.op == "new" {
+            if command.op == "newProject" {
+                let created: CreatedProject = try await client.request("terminal_command", body: command)
+                await refresh()
+                return created.space
+            }
+            if ["new", "newNote", "ssh", "wsl"].contains(command.op) {
                 let created: NewPane = try await client.request("terminal_command", body: command)
                 await refresh()
                 return created.pane
@@ -253,7 +287,7 @@ final class DeskModel: ObservableObject {
             let _: Acknowledgement = try await client.request("terminal_command", body: command)
             await refresh()
         } catch {
-            problem = readableError(error)
+            actionError = readableError(error)
         }
         return nil
     }
@@ -268,18 +302,24 @@ struct TerminalsView: View {
     @State private var renaming: DeskTab?
     @State private var newName = ""
     @State private var closing: DeskTab?
+    @State private var editor: ProjectEditor?
+    @State private var expanded: Set<String> = []
+    @State private var loadedProjects = false
+    @State private var search = ""
     /// A shell the phone asked for, opened as soon as the PC lists it.
     @State private var awaiting: String?
+    let hub: MachineHub
     let machines: [(id: String, name: String)]
     let machine: String
     let choose: (String) -> Void
     let attention: (Int) -> Void
 
-    init(client: MobileClient, machines: [(id: String, name: String)], machine: String, choose: @escaping (String) -> Void, attention: @escaping (Int) -> Void) {
+    init(hub: MachineHub, machines: [(id: String, name: String)], machine: String, choose: @escaping (String) -> Void, attention: @escaping (Int) -> Void) {
+        self.hub = hub
         self.machines = machines
         self.machine = machine
         self.choose = choose
-        _desk = StateObject(wrappedValue: DeskModel(client: client))
+        _desk = StateObject(wrappedValue: DeskModel(client: hub.client))
         self.attention = attention
     }
 
@@ -293,6 +333,18 @@ struct TerminalsView: View {
             .listStyle(.insetGrouped)
             .nightList()
             .navigationTitle("Código")
+            .searchable(text: $search, prompt: "Buscar proyectos y pestañas")
+            .navigationDestination(for: NotebookRoute.self) { route in
+                NotebookScreen(client: desk.client, route: route)
+            }
+            .sheet(item: $editor) { draft in
+                ProjectEditorView(hub: hub, editor: draft, save: submit)
+            }
+            .alert("No se pudo completar la acción", isPresented: Binding(
+                get: { desk.actionError != nil }, set: { if !$0 { desk.actionError = nil } }
+            )) {
+                Button("Aceptar", role: .cancel) {}
+            } message: { Text(desk.actionError ?? "") }
             .navigationDestination(for: ProjectRoute.self) { route in
                 ProjectScreen(desk: desk, route: route, path: $path)
             }
@@ -326,6 +378,10 @@ struct TerminalsView: View {
             }
             .onChange(of: desk.layout) { _, layout in
                 attention(layout?.needsYou.count ?? 0)
+                if !loadedProjects, let layout, let first = layout.spaces.first(where: { $0.active == true }) ?? layout.spaces.first ?? layout.boards.first {
+                    expanded.insert(first.id)
+                    loadedProjects = true
+                }
                 openAwaitedPane(in: layout)
             }
             .alert("Renombrar pestaña", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -342,7 +398,9 @@ struct TerminalsView: View {
                     if let tab = closing { Task { await desk.run(TerminalCommand(op: "close", tab: tab.id)) } }
                 }
             } message: {
-                Text("Se cierran sus shells en la PC y lo que esté corriendo en ellas.")
+                Text(closing?.notePanes.isEmpty == false
+                     ? "Se cerrará la pestaña en la PC y se eliminarán sus blocs de notas. También se detendrán sus terminales."
+                     : "Se cierran sus shells en la PC y lo que esté corriendo en ellas.")
             }
         }
     }
@@ -353,47 +411,144 @@ struct TerminalsView: View {
             ContentUnavailableView("Actualiza Maquina en la PC", systemImage: "arrow.down.circle",
                                    description: Text("Esta versión de Maquina en el ordenador todavía no comparte la terminal con el iPhone."))
         } else if let layout = desk.layout {
-            if let problem = desk.problem {
-                Label(problem, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)
+            if let problem = desk.problem { ProblemLabel(problem) }
+            if search.isEmpty {
+                if !layout.needsYou.isEmpty { shortcuts("Te necesitan", layout.needsYou) }
+                if !layout.finished.isEmpty { shortcuts("Terminaron", layout.finished) }
             }
-            if layout.spaces.isEmpty {
-                ContentUnavailableView("Sin espacios de terminal", systemImage: "terminal",
-                                       description: Text("Crea un espacio de terminal en Maquina para usarlo desde el iPhone."))
-            }
-            let urgent = layout.needsYou
-            if !urgent.isEmpty {
-                Section("Te necesitan") {
-                    ForEach(urgent) { item in
-                        NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) { agentRow(item.tab, item.pane) }
+            let projects = (layout.spaces + layout.boards).filter { matches($0, in: layout) }
+            if projects.isEmpty {
+                if !search.isEmpty {
+                    ContentUnavailableView.search(text: search)
+                } else if layout.projects {
+                    Button { editor = .project } label: {
+                        Label("Crear mi primer proyecto", systemImage: "folder.badge.plus")
                     }
+                } else {
+                    ContentUnavailableView("Sin espacios de terminal", systemImage: "terminal",
+                                           description: Text("Crea un espacio de terminal en Maquina para usarlo desde el iPhone."))
                 }
-                .nightRow()
             }
-            let finished = layout.finished
-            if !finished.isEmpty {
-                Section("Terminaron") {
-                    ForEach(finished) { item in
-                        NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) { agentRow(item.tab, item.pane) }
-                    }
-                }
-                .nightRow()
-            }
-            ForEach(layout.spaces) { space in
-                let tabs = layout.tabs.filter { $0.space == space.id }.sorted { !$0.parked && $1.parked }
-                Section {
-                    if tabs.isEmpty {
-                        Button("Abrir una terminal", systemImage: "plus") { Task { await open(space: space.id, agent: nil) } }
-                    }
-                    ForEach(tabs) { tab in tabRow(tab) }
-                } header: {
-                    Label(space.name, systemImage: space.active == true ? "folder.fill" : "folder").textCase(nil)
-                }
-                .nightRow()
+            ForEach(projects) { space in
+                project(space, layout: layout)
             }
         } else if let problem = desk.problem {
-            Label(problem, systemImage: "wifi.exclamationmark").font(.callout).foregroundStyle(.orange)
+            ProblemLabel(problem)
         } else {
-            ProgressView("Cargando terminales…").frame(maxWidth: .infinity).nightRow()
+            ProgressView("Cargando proyectos…").frame(maxWidth: .infinity).nightRow()
+        }
+    }
+
+    private func matches(_ space: DeskSpace, in layout: DeskLayout) -> Bool {
+        search.isEmpty || space.name.localizedStandardContains(search)
+            || space.root?.localizedStandardContains(search) == true
+            || space.notebooks?.contains(where: { $0.title.localizedStandardContains(search) }) == true
+            || layout.tabs.contains { tab in
+                tab.space == space.id && (tab.name.localizedStandardContains(search) || tab.panes.contains {
+                    $0.title.localizedStandardContains(search) || $0.agent?.name.localizedStandardContains(search) == true
+                        || $0.profile?.localizedStandardContains(search) == true
+                })
+            }
+    }
+
+    private func shortcuts(_ title: String, _ items: [PaneRef]) -> some View {
+        Section(title) {
+            ForEach(items) { item in
+                NavigationLink(value: TerminalRoute(tab: item.tab.id, pane: item.pane.id)) {
+                    agentRow(item.tab, item.pane)
+                }
+            }
+        }
+        .nightRow()
+    }
+
+    private func project(_ space: DeskSpace, layout: DeskLayout) -> some View {
+        let tabs = layout.tabs.filter { $0.space == space.id && (!$0.terminalPanes.isEmpty || !$0.notePanes.isEmpty) }
+        let visible = tabs.filter { !$0.parked } + tabs.filter(\.parked)
+        let opened = !search.isEmpty || expanded.contains(space.id)
+        let shells = tabs.reduce(0) { $0 + $1.terminalPanes.count }
+        let notes = tabs.flatMap(\.notePanes).reduce(0) { $0 + ($1.noteCount ?? 1) }
+            + (space.notebooks ?? []).reduce(0) { $0 + $1.noteCount }
+        return Section {
+            HStack(spacing: 12) {
+                Button {
+                    withAnimation(.snappy) {
+                        if opened { expanded.remove(space.id) } else { expanded.insert(space.id) }
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        ProjectPicture(space: space)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(space.name).font(.headline).lineLimit(2)
+                            if let root = space.root, !root.isEmpty {
+                                Text(root).font(.caption).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                            }
+                            Text(summary(shells: shells, notes: notes, board: space.isBoard))
+                                .font(.caption.weight(.medium)).foregroundStyle(Theme.accent)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.bold))
+                            .rotationEffect(.degrees(opened ? 90 : 0)).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!search.isEmpty)
+                .accessibilityValue(opened ? "Desplegado" : "Contraído")
+                if !space.isBoard {
+                    Menu { actions(space, layout: layout) } label: {
+                        Image(systemName: "plus").font(.headline).frame(width: 44, height: 44)
+                            .background(Theme.accent.opacity(0.12), in: Circle())
+                    }
+                    .accessibilityLabel("Añadir a \(space.name)")
+                    .disabled(desk.busy)
+                }
+            }
+            .padding(.vertical, 6)
+            if opened {
+                ForEach(visible) { tab in
+                    if !tab.terminalPanes.isEmpty { tabRow(tab) }
+                    ForEach(tab.notePanes) { pane in
+                        notebookLink(space: space, id: pane.id, title: tab.notePanes.count == 1 ? tab.name : pane.title,
+                                     count: pane.noteCount ?? 1)
+                    }
+                }
+                ForEach(space.notebooks ?? []) { notebook in
+                    notebookLink(space: space, id: notebook.id, title: notebook.title, count: notebook.noteCount)
+                }
+                if visible.isEmpty && !space.isBoard {
+                    Button("Abrir una terminal", systemImage: "terminal") {
+                        Task { await launch(TerminalCommand(op: "new", space: space.id)) }
+                    }
+                    if layout.projects {
+                        Button("Nueva nota", systemImage: "square.and.pencil") { editor = .note(space) }
+                    }
+                }
+            }
+        }
+        .nightRow()
+    }
+
+    private func summary(shells: Int, notes: Int, board: Bool) -> String {
+        var parts = [String]()
+        if board { parts.append("Espacios") }
+        if shells > 0 { parts.append(shells == 1 ? "1 terminal" : "\(shells) terminales") }
+        if notes > 0 { parts.append(notes == 1 ? "1 nota" : "\(notes) notas") }
+        return parts.isEmpty ? "Proyecto vacío" : parts.joined(separator: " · ")
+    }
+
+    private func notebookLink(space: DeskSpace, id: String, title: String, count: Int) -> some View {
+        NavigationLink(value: NotebookRoute(space: space.id, pane: id, title: title)) {
+            HStack(spacing: 13) {
+                Image(systemName: "note.text").font(.title3).foregroundStyle(Theme.warn)
+                    .frame(width: 40, height: 40).background(Theme.warn.opacity(0.13), in: RoundedRectangle(cornerRadius: 11))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline).lineLimit(1)
+                    Text(count == 1 ? "1 nota" : "\(count) notas").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 3)
         }
     }
 
@@ -464,51 +619,77 @@ struct TerminalsView: View {
         let shells = tab.terminalPanes
         var parts: [String] = []
         if let agent = shells.compactMap(\.agent).first { parts.append(agent.name) }
+        if let profile = shells.first?.profile { parts.append(profile) }
         if let folder = shells.first?.folder, !folder.isEmpty { parts.append(folder) }
-        if shells.count > 1 { parts.append("\(shells.count) paneles") }
+        if shells.count > 1 { parts.append("\(shells.count) terminales") }
         if shells.contains(where: { $0.shell == "exited" }) { parts.append("shell cerrada") }
         return parts.isEmpty ? "Terminal" : parts.joined(separator: " · ")
     }
 
     private var newMenu: some View {
         Menu {
-            let spaces = desk.layout?.spaces ?? []
-            Section("Terminal") {
-                if spaces.count > 1 {
-                    ForEach(spaces) { space in
-                        Button(space.name, systemImage: "terminal") { Task { await open(space: space.id, agent: nil) } }
-                    }
-                } else {
-                    Button("Nueva terminal", systemImage: "terminal") { Task { await open(space: spaces.first?.id, agent: nil) } }
+            if let layout = desk.layout {
+                if layout.projects {
+                    Button("Nuevo proyecto", systemImage: "folder.badge.plus") { editor = .project }
+                }
+                ForEach(layout.spaces) { space in
+                    Menu(space.name, systemImage: "folder") { actions(space, layout: layout) }
                 }
             }
-            if let agents = desk.layout?.agents, !agents.isEmpty {
-                Section("Agente") {
-                    ForEach(agents) { agent in
-                        Menu(agent.label) {
-                            ForEach(spaces) { space in
-                                Button("En \(space.name)", systemImage: "sparkles") { Task { await open(space: space.id, agent: agent.id) } }
-                            }
-                            ForEach(spaces) { space in
-                                Button("Worktree nuevo en \(space.name)", systemImage: "arrow.triangle.branch") {
-                                    Task { await open(space: space.id, agent: agent.id, worktree: true) }
-                                }
-                            }
+        } label: {
+            Image(systemName: "plus").accessibilityLabel("Añadir proyecto, terminal o nota")
+        }
+        .disabled(desk.busy || desk.layout == nil)
+    }
+
+    @ViewBuilder
+    private func actions(_ space: DeskSpace, layout: DeskLayout) -> some View {
+        Button("Nueva terminal", systemImage: "terminal") {
+            Task { await launch(TerminalCommand(op: "new", space: space.id)) }
+        }
+        if layout.projects {
+            Button("Nueva nota", systemImage: "square.and.pencil") { editor = .note(space) }
+            RemoteTerminalActions(layout: layout, space: space.id, launch: launch)
+        }
+        if !layout.agents.isEmpty {
+            Menu("Agente", systemImage: "sparkles") {
+                ForEach(layout.agents) { agent in
+                    Menu(agent.label) {
+                        Button("En el proyecto", systemImage: "terminal") {
+                            Task { await launch(TerminalCommand(op: "new", space: space.id, agent: agent.id)) }
+                        }
+                        Button("Worktree nuevo", systemImage: "arrow.triangle.branch") {
+                            Task { await launch(TerminalCommand(op: "new", space: space.id, agent: agent.id, worktree: true)) }
                         }
                     }
                 }
             }
-        } label: {
-            Image(systemName: "plus").accessibilityLabel("Abrir terminal o agente")
         }
-        .disabled(desk.busy || desk.layout?.spaces.isEmpty != false)
     }
 
-    private func open(space: String?, agent: String?, worktree: Bool = false) async {
-        if let pane = await desk.run(TerminalCommand(op: "new", space: space, agent: agent, worktree: worktree ? true : nil)) {
-            awaiting = pane
-            openAwaitedPane(in: desk.layout)
+    private func submit(_ command: TerminalCommand) async throws {
+        guard let result = await desk.run(command) else {
+            let message = desk.actionError ?? "Maquina está ocupada. Prueba de nuevo."
+            desk.actionError = nil
+            throw ConnectionError.server(message, status: 409)
         }
+        search = ""
+        if command.op == "newProject" {
+            expanded.insert(result)
+        } else if let space = command.space {
+            expanded.insert(space)
+            if command.op == "newNote" {
+                path.append(NotebookRoute(space: space, pane: result, title: command.name ?? "Nota"))
+            }
+        }
+    }
+
+    private func launch(_ command: TerminalCommand) async {
+        guard let pane = await desk.run(command) else { return }
+        if let space = command.space { expanded.insert(space) }
+        search = ""
+        awaiting = pane
+        openAwaitedPane(in: desk.layout)
     }
 
     private func openAwaitedPane(in layout: DeskLayout?) {

@@ -91,7 +91,6 @@ struct FoldersEditor: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private func store() {
@@ -130,7 +129,6 @@ struct FolderBrowser: View {
                         }
                 }
         }
-        .preferredColorScheme(.dark)
     }
 }
 

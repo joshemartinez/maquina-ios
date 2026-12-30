@@ -458,7 +458,7 @@ struct UserMessage: View {
             if !text.isEmpty {
                 Text(verbatim: text).font(ChatStyle.body).textSelection(.enabled)
                     .padding(.horizontal, 16).padding(.vertical, 11)
-                    .background(.white.opacity(0.13), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    .background(Theme.ink.opacity(0.13), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             }
             Text(caption).font(.caption).foregroundStyle(.tertiary)
         }
@@ -748,7 +748,7 @@ struct AgentComposer: View {
         } else {
             Button {
                 if dictation.listening { dictation.stop() } else { dictation.start(after: draft) }
-            } label: { RoundIcon(symbol: dictation.listening ? "waveform" : "mic.fill", tint: dictation.listening ? Theme.action : Theme.glassStrong) }
+                } label: { RoundIcon(symbol: dictation.listening ? "waveform" : "mic.fill", tint: dictation.listening ? Theme.action : nil) }
                 .buttonStyle(.plain).accessibilityLabel(dictation.listening ? "Dejar de dictar" : "Dictar")
             if let onVoice, !dictation.listening {
                 Button(action: onVoice) { RoundIcon(symbol: "waveform", tint: Theme.action) }.buttonStyle(.plain).accessibilityLabel("Conversar en voz alta")

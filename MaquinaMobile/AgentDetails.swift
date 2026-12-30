@@ -264,7 +264,6 @@ private struct EditAgentView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
     }
 }
 
@@ -335,7 +334,6 @@ struct ModelPicker: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Listo") { dismiss() } } }
             .task { await load() }
         }
-        .preferredColorScheme(.dark)
     }
 
     private func option(_ name: String, chosen: Bool, action: @escaping () -> Void) -> some View {
@@ -542,7 +540,6 @@ struct NewAgentView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Crear", action: create).disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty) }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private func create() {
@@ -607,7 +604,6 @@ struct NewGroupView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Crear", action: create).disabled(saving || name.isEmpty || members.isEmpty) }
             }
         }
-        .preferredColorScheme(.dark)
     }
 
     private func create() {

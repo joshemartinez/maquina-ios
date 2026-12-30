@@ -213,13 +213,12 @@ struct LiveVoiceScreen: View {
                 HStack(spacing: 30) {
                     Button { live.tap() } label: { RoundIcon(symbol: live.phase == .paused ? "mic.slash.fill" : "mic.fill", size: 62) }
                         .accessibilityLabel(live.phase == .paused ? "Seguir" : "Pausar")
-                    Button { dismiss() } label: { RoundIcon(symbol: "xmark", size: 62, tint: Theme.bad.opacity(0.75)) }.accessibilityLabel("Terminar")
+                    Button { dismiss() } label: { RoundIcon(symbol: "xmark", size: 62, tint: Theme.bad) }.accessibilityLabel("Terminar")
                 }
                 .buttonStyle(.plain)
             }
             .padding(24)
         }
-        .preferredColorScheme(.dark)
         .onAppear {
             #if DEBUG
             if Demo.requested != nil { return }

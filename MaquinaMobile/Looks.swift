@@ -106,7 +106,6 @@ struct LookEditor: View {
             .task { await load() }
             .task(id: look) { await draw() }
         }
-        .preferredColorScheme(.dark)
     }
 
     private var picture: some View {

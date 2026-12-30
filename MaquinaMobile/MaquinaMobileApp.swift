@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct MaquinaMobileApp: App {
+    @AppStorage(AppAppearance.storageKey) private var appearance = AppAppearance.dark
     @Environment(\.scenePhase) private var phase
     private let app = AppModel.shared
     private let lock = AppLock.shared
@@ -18,7 +19,7 @@ struct MaquinaMobileApp: App {
                     if lock.locked, !app.machines.isEmpty { LockCover() } else if lock.covered { Backdrop() }
                 }
                 .tint(Theme.accent)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(appearance.scheme)
                 .background(SoundHooks().frame(width: 0, height: 0))
                 .onOpenURL { url in if PairingCode.recognizes(url.absoluteString) { app.incoming = url.absoluteString } }
         }
@@ -78,7 +79,7 @@ private struct CodeTab: View {
     var body: some View {
         let hubs = AppModel.shared.hubs
         if let hub = hubs.first(where: { $0.id == chosen }) ?? hubs.first {
-            TerminalsView(client: hub.client, machines: hubs.map { ($0.id, $0.name) }, machine: hub.id, choose: { chosen = $0 }) { AppModel.shared.codeAttention = $0 }
+            TerminalsView(hub: hub, machines: hubs.map { ($0.id, $0.name) }, machine: hub.id, choose: { chosen = $0 }) { AppModel.shared.codeAttention = $0 }
                 .id(hub.client.credential.token + hub.client.credential.way.rawValue)
         } else {
             ContentUnavailableView("Ninguna computadora activa", systemImage: "terminal").background(Backdrop())

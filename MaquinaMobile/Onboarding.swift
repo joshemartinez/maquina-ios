@@ -8,6 +8,8 @@ struct OnboardingView: View {
 
     let adding: Bool
     var close: () -> Void = {}
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var logoRevealed = false
     @State private var step: Step
     @State private var way = ConnectionWay.direct
     @State private var link = ""
@@ -38,21 +40,47 @@ struct OnboardingView: View {
             .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity))
         }
         .animation(.smooth(duration: 0.35), value: step)
-        .preferredColorScheme(.dark)
     }
 
     private var welcome: some View {
-        VStack(spacing: 0) {
-            Spacer()
-            Orb(level: 0.35, active: true).frame(width: 250, height: 250)
-            Text("Tus agentes, contigo").font(.system(size: 34, weight: .bold)).multilineTextAlignment(.center).padding(.top, 34)
-            Text("Habla con tus agentes, aprueba lo que necesitan y sigue tus terminales. Todo ocurre en tu computadora.")
-                .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 12)
-            Spacer()
-            Label("Cifrado de extremo a extremo", systemImage: "lock.fill").font(.footnote.weight(.medium)).foregroundStyle(Theme.good).padding(.bottom, 18)
-            Button("Conectar mi computadora") { step = .way }.buttonStyle(WideButtonStyle())
+        GeometryReader { area in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Image("MaquinaLogo")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 156, height: 156)
+                        .scaleEffect(logoRevealed || reduceMotion ? 1 : 0.92)
+                        .offset(y: logoRevealed || reduceMotion ? 0 : 8)
+                        .opacity(logoRevealed || reduceMotion ? 1 : 0.65)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.85), value: logoRevealed)
+                        .onAppear { logoRevealed = true }
+                        .accessibilityHidden(true)
+                    Text("Maquina")
+                        .font(.system(size: 46, weight: .bold))
+                        .tracking(-1.2)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 28)
+                    Text("Controla tus agentes y terminales desde tu bolsillo.")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: 320)
+                        .padding(.top, 12)
+                    Spacer(minLength: 36)
+                    Label("Cifrado de extremo a extremo", systemImage: "lock.fill")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Theme.good)
+                        .padding(.bottom, 18)
+                    Button("Conectar computadora") { step = .way }
+                        .buttonStyle(WideButtonStyle())
+                }
+                .multilineTextAlignment(.center)
+                .padding(24)
+                .frame(minHeight: area.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(24)
     }
 
     private var ways: some View {
@@ -76,11 +104,11 @@ struct OnboardingView: View {
             way = option
         } label: {
             HStack(alignment: .top, spacing: 16) {
-                Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(chosen ? .white : Theme.accent).frame(width: 30).padding(.top, 2)
+                Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(chosen ? Theme.ink : Theme.accent).frame(width: 30).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title).font(.headline)
                     Text(detail).font(.subheadline).foregroundStyle(.secondary)
-                    Text(tag).font(.caption.weight(.semibold)).foregroundStyle(chosen ? .white : Theme.accent).padding(.top, 2)
+                    Text(tag).font(.caption.weight(.semibold)).foregroundStyle(chosen ? Theme.ink : Theme.accent).padding(.top, 2)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -260,7 +288,7 @@ private struct ScanStep: View {
 
     private func hint(_ number: Int, _ text: String) -> some View {
         HStack(spacing: 12) {
-            Text("\(number)").font(.footnote.bold()).frame(width: 24, height: 24).background(Theme.action, in: Circle())
+            Text("\(number)").font(.footnote.bold()).foregroundStyle(.white).frame(width: 24, height: 24).background(Theme.action, in: Circle())
             Text(text).font(.subheadline)
         }
     }

@@ -14,11 +14,27 @@ struct CliCommand: Decodable, Identifiable, Hashable, Sendable {
     var draft: String { argument.isEmpty ? typed : typed + " " }
 }
 
+extension CliCommand {
+    private enum Key: String, CodingKey { case name, description, argument, group, trigger }
+
+    /// Agents describe their own commands with more or less detail: only the name is needed.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: Key.self)
+        self.init(name: try values.decode(String.self, forKey: .name),
+                  description: try values.decodeIfPresent(String.self, forKey: .description) ?? "",
+                  argument: try values.decodeIfPresent(String.self, forKey: .argument) ?? "",
+                  group: try values.decodeIfPresent(String.self, forKey: .group) ?? "Comandos",
+                  trigger: try values.decodeIfPresent(String.self, forKey: .trigger) ?? "/")
+    }
+}
+
 @MainActor
 final class CommandCatalog: ObservableObject {
     private struct Reply: Decodable, Sendable { let commands: [CliCommand] }
 
     @Published private(set) var commands: [CliCommand] = []
+    @Published private(set) var loading = false
+    @Published private(set) var problem: String?
     let client: MobileClient
     let pane: String
     /// PCs from before 2.5 do not list them.
@@ -32,8 +48,15 @@ final class CommandCatalog: ObservableObject {
 
     func load() async {
         guard available else { return }
-        let reply: Reply? = try? await client.request("terminal_command", body: TerminalCommand(op: "commands", pane: pane))
-        if let reply, !Task.isCancelled { commands = reply.commands }
+        loading = true
+        defer { loading = false }
+        do {
+            let reply: Reply = try await client.request("terminal_command", body: TerminalCommand(op: "commands", pane: pane))
+            commands = reply.commands
+            problem = nil
+        } catch {
+            if !Task.isCancelled { problem = readableError(error) }
+        }
     }
 
     /// Commands for what is being written: those that begin like it, then those that contain it.
@@ -128,7 +151,19 @@ struct CommandList: View {
                     .nightRow()
                 }
                 if groups.isEmpty {
-                    if search.isEmpty { ProgressView().frame(maxWidth: .infinity).nightRow() } else { ContentUnavailableView.search(text: search) }
+                    if !search.isEmpty {
+                        ContentUnavailableView.search(text: search)
+                    } else if catalog.loading {
+                        ProgressView().frame(maxWidth: .infinity).nightRow()
+                    } else {
+                        ContentUnavailableView {
+                            Label(catalog.problem == nil ? "Sin comandos" : "No se pudieron cargar", systemImage: "slash.circle")
+                        } description: {
+                            Text(catalog.problem ?? "Maquina no conoce los comandos de \(agent). Puedes escribirlos igualmente.")
+                        } actions: {
+                            Button("Reintentar") { Task { await catalog.load() } }
+                        }
+                    }
                 }
             }
             .nightList()

@@ -48,7 +48,7 @@ struct Demo {
         case "terminal": Self.desk(TerminalRoute(tab: "t1", pane: "a", terminal: true))
         case "agent-chat": Self.desk(TerminalRoute(tab: "t2", pane: "b"))
         case "ide-chat": Self.desk(TerminalRoute(tab: "t8", pane: "i"))
-        case "commands": AnyView(AppModel.shared.hubs.first.map { CommandList(catalog: CommandCatalog(client: $0.client, pane: "b", available: true), agent: "Codex") { _ in } })
+        case "commands": AnyView(AppModel.shared.hubs.first.map { DemoCommands(catalog: CommandCatalog(client: $0.client, pane: "b", available: true)) })
         case "edit-project": AnyView(AppModel.shared.hubs.first.map { hub in
             ProjectEditorView(hub: hub, editor: .edit(DeskSpace(id: "s", name: "Tienda online", root: nil, active: nil, icon: "globe", iconColor: "#34c759", image: nil, notebooks: nil))) { _ in }
         })
@@ -62,6 +62,11 @@ extension Demo {
     private static func desk(_ route: TerminalRoute) -> AnyView {
         AnyView(AppModel.shared.hubs.first.map { DemoDesk(desk: DeskModel(client: $0.client), route: route) })
     }
+}
+
+private struct DemoCommands: View {
+    @StateObject var catalog: CommandCatalog
+    var body: some View { CommandList(catalog: catalog, agent: "Codex") { _ in } }
 }
 
 /// One pane of the demo computer, opened as from the list.

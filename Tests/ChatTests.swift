@@ -78,6 +78,19 @@ final class ChatTests: XCTestCase {
         XCTAssertEqual(held.base, 0)
     }
 
+    @MainActor
+    func testCommandsOfTheComputerAreListed() async throws {
+        let machine = try XCTUnwrap(Demo.machines.first)
+        let catalog = CommandCatalog(client: MobileClient(credential: machine.credential, transport: DemoWire()), pane: "b", available: true)
+        await catalog.load()
+        XCTAssertNil(catalog.problem)
+        XCTAssertFalse(catalog.loading)
+        XCTAssertEqual(catalog.matches("/mo").map(\.draft), ["/model "])
+        XCTAssertEqual(catalog.matches("$").map(\.draft), ["$pagos"])
+        let bare = try JSONDecoder().decode(CliCommand.self, from: Data(#"{"name":"clear"}"#.utf8))
+        XCTAssertEqual(bare.draft, "/clear")
+    }
+
     func testCommandsAppearWhileASlashIsWritten() {
         let commands = [("model", "/"), ("memory", "/"), ("add-model", "/"), ("mapa", "$")].map {
             CliCommand(name: $0.0, description: "", argument: "", group: "", trigger: $0.1)

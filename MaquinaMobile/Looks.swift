@@ -137,7 +137,7 @@ struct LookEditor: View {
             .pickerStyle(.segmented)
             .padding(12)
         }
-        HStack(spacing: 10) {
+        ButtonFlow(spacing: 10) {
             if let own = catalog.groups.lazy.flatMap(\.looks).first(where: { $0.look.id == look?.id })?.look {
                 Button("Colores originales") { look?.color = own.color; look?.eyeColor = own.eyeColor }
             }

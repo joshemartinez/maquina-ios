@@ -67,6 +67,38 @@ final class TerminalScreenTests: XCTestCase {
         XCTAssertLessThan(asked[1].rows, asked[0].rows)
     }
 
+    func testOldOutputDoesNotGiveTheShellBackToThePC() async throws {
+        let machine = try XCTUnwrap(Demo.machines.first)
+        let link = TerminalLink(client: MobileClient(credential: machine.credential, transport: DemoWire()), pane: "a", fontSize: 12, fits: true)
+        defer { link.stop() }
+        func chunk(_ size: GridSize) -> TerminalChunk { TerminalChunk(data: "x", end: 1, reset: false, cols: size.cols, rows: size.rows, running: true) }
+        func settle(_ message: String) async throws {
+            for _ in 0..<100 where link.host.grid != link.host.room { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertEqual(link.host.grid, link.host.room, message)
+            XCTAssertFalse(link.takenBack, message)
+        }
+        link.host.frame = CGRect(x: 0, y: 0, width: 390, height: 640)
+        layOut(link.host)
+        link.start()
+        try await settle("opened")
+        let tall = try XCTUnwrap(link.host.room)
+        // the keyboard comes out while the shell is writing at its old size
+        link.host.frame.size.height = 300
+        layOut(link.host)
+        link.apply(chunk(tall))
+        link.apply(chunk(try XCTUnwrap(link.host.room)))
+        link.apply(chunk(tall))
+        XCTAssertFalse(link.takenBack)
+        try await Task.sleep(for: .milliseconds(1500))
+        try await settle("with the keyboard")
+        // someone uses it at the computer
+        link.apply(chunk(GridSize(cols: 120, rows: 30)))
+        XCTAssertTrue(link.takenBack)
+        XCTAssertFalse(link.host.fits)
+        link.fitAgain()
+        XCTAssertFalse(link.takenBack)
+    }
+
     func testALineIsTypedBeforeItsEnter() {
         var pieces: [PaneWriter.Piece] = []
         PaneWriter.add("/mo", to: &pieces)

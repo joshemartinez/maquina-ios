@@ -16,8 +16,11 @@ struct AgentIcon: View {
         "kimi": "kimi", "kiro-cli": "kiro", "dsh": "deepseek-harness", "pi": "pi", "grok": "grok",
     ]
 
+    /// The PC names an agent by its command or by its mark.
+    private var mark: String? { agent.flatMap { Self.marks[$0] ?? (Self.marks.values.contains($0) ? $0 : nil) } }
+
     var body: some View {
-        if let agent, let mark = Self.marks[agent] ?? Self.marks.values.first(where: { $0 == agent }) {
+        if let mark {
             Image("agent-\(mark)")
                 .renderingMode(.template)
                 .resizable()

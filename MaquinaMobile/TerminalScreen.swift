@@ -490,6 +490,7 @@ final class TerminalLink: ObservableObject {
         reader?.cancel()
         reader = nil
         asking?.cancel()
+        asking = nil
         if fits, !takenBack { release() }
         held = nil
         confirmed = false
@@ -511,9 +512,11 @@ final class TerminalLink: ObservableObject {
 
     private func ask(for room: GridSize) {
         guard fits, !takenBack, reader != nil else { return }
+        // until the PC answers, neither the old size nor the new one says who has the shell
+        let first = held == nil && asking == nil
         asking?.cancel()
+        held = nil
         confirmed = false
-        let first = held == nil
         asking = Task { [weak self, client, pane] in
             // the keyboard's animation passes through several sizes
             if !first { try? await Task.sleep(for: .milliseconds(120)) }
@@ -582,7 +585,7 @@ final class TerminalLink: ObservableObject {
         }
     }
 
-    private func apply(_ chunk: TerminalChunk) {
+    func apply(_ chunk: TerminalChunk) {
         let terminal = host.terminal
         host.grid = GridSize(cols: chunk.cols, rows: chunk.rows)
         host.layoutIfNeeded()
